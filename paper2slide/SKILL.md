@@ -69,6 +69,16 @@ description: Convert a research paper (PDF/text, plus an optional editable .pptx
 - 一页一个主张。页标题写成**断言句**（"X 在 Y 条件下比 Z 快 3.2×"），不要写成名词短语（"实验结果"）—— 后者是目录，前者才是汇报。
 - 单页要点 ≤ 5 条，每条 ≤ 2 行。层级最多两级（结论 + 支撑）。
 - 图表页：一页一图，图注带**来源编号**；不要把正文长段搬进图页。
+  **需要并列比较时**（before/after、两条基线、两组消融）允许一页 2–3 图：`outline.json` 用
+  `figures: [{file, caption}, ...]` 代替单值 `figure`，`build_deck.py` 会按图数自动分栏/铺条
+  （2 图 = 文左图右双栏，3 图 = 文字在上、图条在下），并保持纵横比、为每条图注预留底部带。
+  超过 4 图必须拆页——单页塞 5 张图在任何模板里都看不清。
+
+- **表格页**：能放原生表格就不要截图。`outline.json` 用
+  `table: {columns: [...], rows: [[...], ...], caption: "Table 2, p.6 — …"}`，
+  `build_deck.py` 会生成**可编辑的 PPT 原生表格**（不是图片），列宽自动均分、
+  表头加粗、字号不低于 11pt。超过 6 列或 7 数据行会被截断并记 `deviations`
+  —— 完整表放附录，绝不为塞下而缩到看不清。表格页的 `bullets` 作为表前导语放在表格上方。
 
 ### 第 3 步 · 证据挂载（本 Skill 的核心）
 
@@ -112,6 +122,11 @@ description: Convert a research paper (PDF/text, plus an optional editable .pptx
 - 用 `python-pptx` 按 layout 占位符填充；**不要**新建文本框去覆盖模板标题/页脚区域，不要手改主题色。
 - 占位符不足时（模板没有图位/表位）：在内容区内部新增形状，保持安全边距，并记 `style_lock.json` 的 `deviations`。
 - 长标题/大表格策略：标题超长先缩写为断言句核心（保留完整版在备注）；表格超宽拆两页或改"关键行 + 完整表放附录"，不缩小到 8pt 以下。
+- **多图并列**：模板没有多图版式时，不强行套单图占位符；在内容区按图数切分（见第 2 步），
+  每张图各自保纵横比、各自带图注，并把"multi-figure layout"记进 `deviations` 以便复核。
+- **表格**：模板有表格样式时沿用其表格样式；没有时用 `add_table` 生成原生表格（可编辑、
+  可被模板主题重着色）。**不要**把表格渲染成图片贴进来——那会让整张表不可编辑，属可编辑性失分项。
+  列/行超限时截断并在 `deviations` 写明"完整表移至附录"。
 
 ### 第 6 步 · 渲染与可编辑性校验
 
@@ -127,7 +142,7 @@ description: Convert a research paper (PDF/text, plus an optional editable .pptx
 | PDF 加密/无法解析 | 尝试 `qpdf --decrypt`；仍失败 → `status: "failed"`，写明原因，不猜内容 |
 | 抽不出文本（扫描件） | 用 OCR；OCR 不可用 → `partial` + 标注哪些页未读取，绝不虚构原文 |
 | 公式为图片 | 保留图片并标 `kind: "formula-image"`；不手打公式冒充原式 |
-| 图表无法提取 | 允许截取原图区域作占位，标 `extraction: "screenshot"` + `warnings` |
+| 图表无法提取 | 三级降级：①`raster-from-pdf`（页内有位图）→ ②`screenshot`（矢量图：渲染整页后裁出图形区域，标 `warnings`，分辨率受渲染限制）→ ③`unavailable`（无可用光栅化器，写明确原因，**不建占位图**）。截图是对原页面的真实截取，不得重绘或编造 |
 | 模板占位符不足 | 正文区新增形状并记 `deviations`，不覆盖母版 |
 | 字体缺失 | 列出替代字体与实际渲染字体，标 `font_substituted: true` |
 | 页数超限 | 砍支撑页，禁止压缩字号；在 `run_log.json` 记 `dropped_slides` 与理由 |
@@ -146,6 +161,8 @@ description: Convert a research paper (PDF/text, plus an optional editable .pptx
 - [ ] 模板标题/页脚/配色未被覆盖，`style_lock.json` 有记录
 - [ ] `preview/` 有真实渲染图，且逐页看过
 - [ ] `deck.pptx` 可打开、可编辑，不是整页图片
+- [ ] 表格是原生可编辑表格（不是表格截图），字号 ≥ 11pt
+- [ ] 多图页每张图保纵横比、未被压扁，图注在图下方且不越界
 - [ ] `result.json` 含 `case_id`、`status`、`sources`、`uncertainty`、`change_log`
 - [ ] 所有降级项在 `run_log.json` 有对应记录
 
@@ -177,7 +194,8 @@ python scripts/assemble_result.py --case /input/case.json --out /app/output/resu
 ## 依赖与版本
 
 - Python 3.10+；`python-pptx >= 0.6.21`（本 Skill 在 1.0.2 上验证）、`Pillow >= 9`。
-- PDF：优先平台 `pdf-text-tool` / `pdf-render-tool`；本地可退 `pypdf` 或 `PyMuPDF`。
+- PDF 文本：优先平台 `pdf-text-tool`；本地可退 `pypdf` 或内置 `pdf_text.py`。
+- PDF 页面光栅化（矢量图截图回退）：自动探测 `kwpsconvert pdf2photo`（WPS）→ `PyMuPDF(fitz)` → `pdftoppm` → Ghostscript，第一个可用者生效，并把实际用到的渲染器写进 `figure_assets.json.page_rasteriser`。全都没有时该图记 `unavailable` 并写明原因，不做占位图。
 - 导出：LibreOffice `soffice --headless` 或 PowerPoint COM（Windows）。两者都不可用时，`render_deck.py` 会明确报 `render_unavailable` 而不是静默跳过。
 - 路径均为相对 Skill 根目录；不依赖作者个人文件。
 
