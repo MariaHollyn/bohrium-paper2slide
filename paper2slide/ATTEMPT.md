@@ -86,9 +86,17 @@ playground status --attempt-id 159835 --json
 ## 与 GitHub 公开链接的一致性
 
 `GITHUB_URL.txt` 指向 `https://github.com/MariaHollyn/bohrium-paper2slide/tree/main/paper2slide`。
-该仓库为 public，未登录可访问；仓库内 `SKILL.md` 的 sha256 与本次提交包内
-`skills/paper2slide/SKILL.md` 的 sha256 **完全一致**（`de32cb06…18fdb84`），
-即线上链接展示的就是被评测的同一份 Skill，不存在「链接里放一份、提交里放另一份」的情况。
+该仓库为 public，未登录可访问。
+
+**attempt 159835（bundle `c55569c9…`）提交时**：仓库内 `SKILL.md` 的 sha256 与包内
+`skills/paper2slide/SKILL.md` 一致（`de32cb06…18fdb84`，12,120 B），即线上链接展示的就是被评测的同一份 Skill。
+
+**之后仓库已更新**（commit `40c6c50eecdee0f9d74b81c556a44aa15d8c6826`，2026-12-13 22:22），
+纳入了本轮修复（矢量图光栅化三级回退、多图并列、原生表格）。更新后 19/19 个文件的 sha256 与
+本地待提交内容逐一相同（`SKILL.md` = 14,368 B `703ee43f04ae827b…`），匿名访问 repo/tree/raw 均为 200。
+
+> 时间线说明：159835 用的是 12,120 B 的 SKILL.md；同一哈希当时也在 GitHub 上，因此那一次提交的自洽性成立。
+> 若后续补交新版本，新版本与本仓库当前内容同样一致——任何一次提交都不会出现「链接内容与包内容不符」。
 
 ## 本文件不主张的事
 
