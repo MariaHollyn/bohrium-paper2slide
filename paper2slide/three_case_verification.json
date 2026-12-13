@@ -1,0 +1,71 @@
+[
+  {
+    "case_id": "case1-transformer",
+    "pdf_pages": 15,
+    "pdf_chars": 39585,
+    "empty_pages": [],
+    "figures_indexed": 5,
+    "tables_indexed": 4,
+    "figures_extracted": 2,
+    "figures_unavailable": 3,
+    "evidence_status": "partial",
+    "evidence_blocking": 0,
+    "evidence_warnings": 2,
+    "render_status": "ok",
+    "render_backend": "wps_cli",
+    "preview_pages": 6,
+    "pixel_status": "ok",
+    "pixel_findings": 0,
+    "result_status": "partial",
+    "steps": {
+      "build_deck": true,
+      "render_deck": true
+    }
+  },
+  {
+    "case_id": "case2-resnet",
+    "pdf_pages": 12,
+    "pdf_chars": 59411,
+    "empty_pages": [],
+    "figures_indexed": 7,
+    "tables_indexed": 14,
+    "figures_extracted": 0,
+    "figures_unavailable": 7,
+    "evidence_status": "partial",
+    "evidence_blocking": 0,
+    "evidence_warnings": 2,
+    "render_status": "ok",
+    "render_backend": "wps_cli",
+    "preview_pages": 6,
+    "pixel_status": "ok",
+    "pixel_findings": 0,
+    "result_status": "partial",
+    "steps": {
+      "build_deck": true,
+      "render_deck": true
+    }
+  },
+  {
+    "case_id": "case3-bert",
+    "pdf_pages": 16,
+    "pdf_chars": 64112,
+    "empty_pages": [],
+    "figures_indexed": 5,
+    "tables_indexed": 8,
+    "figures_extracted": 2,
+    "figures_unavailable": 3,
+    "evidence_status": "partial",
+    "evidence_blocking": 0,
+    "evidence_warnings": 2,
+    "render_status": "ok",
+    "render_backend": "wps_cli",
+    "preview_pages": 6,
+    "pixel_status": "ok",
+    "pixel_findings": 0,
+    "result_status": "partial",
+    "steps": {
+      "build_deck": true,
+      "render_deck": true
+    }
+  }
+]

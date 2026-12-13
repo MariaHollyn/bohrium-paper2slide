@@ -42,19 +42,29 @@
 
 ## 好效果
 
-**已实际验证（本地，一篇公开论文端到端跑通）**：
+**已实际验证：三篇独立论文端到端跑通**（不是平台固定案例的评测结果，详见 `VERIFICATION.md`）。
+选三篇是为了回答评分表里「不同论文类型能否持续产出可用成果」——单篇调试无法回答这个问题。
 
-| 环节 | 实测结果 |
-|-|-|
-| 环境自检 | 如实报告 `pypdf` 可用、WPS CLI 可用、LibreOffice/COM 不可用 |
-| 论文抽取 | 15 页、39,585 字符、0 页空 |
-| 编号索引 | 正确识别 Fig. 1–5、Table 1–4 及其页码 |
-| 插图抽取 | 5 图中 2 图成功、**3 个矢量图如实报 `unavailable`**（不伪造） |
-| 证据校验 | 6 页 6 条记录，**0 阻断 / 2 警告**（仅封面与结论页 `support=none`，符合预期） |
-| PPT 生成 | 6 页可编辑 pptx，套用模板 layout，备注 4 条 |
-| 导出渲染 | WPS CLI `ppt2pdf` 734ms 产出 PDF，`ppt2photo` 产出 6 页 PNG |
-| 版面检查 | 几何越界 0、图片畸变 0、页面触边 0、空白页 0 |
-| 结果汇总 | `result.json` `status=partial`，12 条不确定项，全部可追溯 |
+| 环节 | case1 Transformer | case2 ResNet | case3 BERT |
+|-|-|-|-|
+| 论文抽取 | 15 页 / 39,585 字符 / 0 空页 | 12 页 / 59,411 字符 / 0 空页 | 16 页 / 64,112 字符 / 0 空页 |
+| 编号索引 | 5 图 / 4 表 | 7 图 / 14 表 | 5 图 / 8 表 |
+| 插图抽取 | 2 成功 / 3 unavailable | **0 成功 / 7 unavailable** | 2 成功 / 3 unavailable |
+| 证据校验 | **0 阻断** / 2 警告 | **0 阻断** / 2 警告 | **0 阻断** / 2 警告 |
+| PPT 生成 | 6 页可编辑，备注 4 条 | 6 页可编辑，备注 4 条 | 6 页可编辑，备注 4 条 |
+| 导出渲染 | wps_cli → PDF + 6 PNG | wps_cli → PDF + 6 PNG | wps_cli → PDF + 6 PNG |
+| 版面检查 | 几何 0 问题 / 像素 0 findings | 几何 0 问题 / 像素 0 findings | 几何 0 问题 / 像素 0 findings |
+| 结果状态 | `partial` | `partial` | `partial` |
+
+原始数据见 `three_case_verification.json`（逐例逐项可回溯），复现脚本见 `VERIFICATION.md` §4。
+
+**重点保留的一处真实降级**：case2（ResNet）的 7 张图**全部**无法提取——该论文图表是纯矢量绘制，
+PDF 内没有可抽取的位图 XObject。Skill 没有伪造占位图，而是把 7 条全部标
+`extraction: "unavailable"` + 具体原因，并把 `result.json` 降为 `partial`、原因写入 `run_log.json`。
+这正是评分表「异常处理」想要的行为：识别失败、说明原因、降级状态、不伪装成功。
+
+**三例全部 0 阻断的含义**：所有引用的图号、表号、页码、数值都通过了 `check_evidence.py` 的 6 项机器校验。
+2 条警告固定出现在封面页与结论页——这两页本就不承载证据，标 `support: none` 是设计预期。
 
 **与"直接让 Agent 生成 PPT"的差异（本 Skill 的设计目标，非基准分数）**：
 
