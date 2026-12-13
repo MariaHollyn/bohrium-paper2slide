@@ -197,6 +197,9 @@ python scripts/assemble_result.py --case /input/case.json --out /app/output/resu
 - PDF 文本：优先平台 `pdf-text-tool`；本地可退 `pypdf` 或内置 `pdf_text.py`。
 - PDF 页面光栅化（矢量图截图回退）：自动探测 `kwpsconvert pdf2photo`（WPS）→ `PyMuPDF(fitz)` → `pdftoppm` → Ghostscript，第一个可用者生效，并把实际用到的渲染器写进 `figure_assets.json.page_rasteriser`。全都没有时该图记 `unavailable` 并写明原因，不做占位图。
 - 导出：LibreOffice `soffice --headless` 或 PowerPoint COM（Windows）。两者都不可用时，`render_deck.py` 会明确报 `render_unavailable` 而不是静默跳过。
+- **容器里没有渲染器时**（常见于评测容器）：`render_deck.py` 以退出码 3 + `status: render_unavailable` 返回，
+  `deck.pptx` 仍然产出且可编辑，`assemble_result.py` 自动把 `status` 降为 `partial` 并写
+  `uncertainty: render_unavailable`。**不崩、不伪造渲染成功**；有渲染器时自动检测并记录实际使用的后端。
 - 路径均为相对 Skill 根目录；不依赖作者个人文件。
 
 ## 适用范围与限制

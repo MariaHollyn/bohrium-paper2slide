@@ -111,6 +111,25 @@ PDF 里没有可抽取的位图 XObject。初版 `extract_figures.py` 只做了�
 （三案例的默认模板都触发）。原因是 `add_bullets` 只认 BODY 类占位符，而封面版式给的是 SUBTITLE。
 修复后写入模板自带的 subtitle 槽，越界与重叠归零。这条不在原计划的六步里，属于渲染自检发现的真实缺陷。
 
+## 4. 没有渲染后端时会怎样（容器可移植性实测）
+
+平台在**独立容器**里跑本 Skill，那里很可能既没有 WPS/LibreOffice、也不是 Windows。因此专门测了"三种导出后端全部不可用"
+的情况（`_noback2.py`：强制 `find_wps_cli()` 返回 None、`which()` 全失败、COM 分支判为非 Windows）：
+
+| 检查项 | 实测结果 |
+|-|-|
+| `render_deck.py` 退出码 | **3**（不是崩溃、不是 0） |
+| `report.status` | `render_unavailable` |
+| `report.attempts` | 三个后端各自带回失败原因（`wps_cli_not_found` / `soffice_not_found` / `not_windows`） |
+| 产物 | `deck.pptx` **仍然产出且可编辑**；`deck.pdf` 与 `preview/*.png` 缺失 |
+| 后续 `assemble_result.py` | 自动把 `status` 降为 **`partial`**，并写 `uncertainty: render_unavailable…` |
+
+含义：容器里没有渲染器时，本 Skill **不会崩、也不会假装渲染成功**，而是交付可编辑的 .pptx + 诚实降级记录。
+渲染器存在时（本机 WPS 或 Linux 上的 LibreOffice / PyMuPDF / pdftoppm）则自动使用并记录实际后端。
+
+同样的移植性设计也用在图像光栅化上：`find_page_rasteriser()` 依次探测
+`kwpsconvert` → `pdftoppm` → `gs`/`gswin64c` → PyMuPDF，跨 Windows/Linux 都能落到可用实现，全都没有时才记 `unavailable`。
+
 ## 4. 复现方法
 
 ```bash
