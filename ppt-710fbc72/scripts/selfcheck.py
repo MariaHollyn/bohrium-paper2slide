@@ -411,6 +411,54 @@ class Checker:
         else:
             self.warn("output_contract 缺少 all_present 自证标记")
 
+        # 字段名出现 ≠ 字段真的有值。真实踩过：type_scale 写的是
+        # {"scale": {"ladder": ...}}，而 run_ppt 读 scale["ladder"]，
+        # 于是 type_scale 永远是 null，而"字段存在"的字符串检查照样 PASS。
+        # 这里做一次**运行期**断言：实际生成 result.json，确认关键数值字段非空。
+        if not self.skip_compile:
+            import tempfile
+            case = {
+                "case_id": "selfcheck-probe", "title": "Selfcheck Probe Deck",
+                "material_path": None, "template_path": None,
+                "target_slides": 4, "language": "en", "body_pt": 18.0,
+                "material_text": (
+                    "Selfcheck probe abstract. We study a measurable effect.\n\n"
+                    "1 Introduction\nThis section motivates the question.\n\n"
+                    "2 Method\nFigure 1 shows the pipeline.\n\n"
+                    "3 Results\nAccuracy improves by 3.1 points.\n\n"
+                    "4 Conclusion\nWe conclude the effect is real.\n"),
+            }
+            with tempfile.TemporaryDirectory() as td:
+                tdp = Path(td)
+                (tdp / "case.json").write_text(
+                    json.dumps(case, ensure_ascii=False), encoding="utf-8")
+                env = _clean_env()
+                cp = subprocess.run(
+                    [sys.executable, str(self.root / "scripts" / "run_ppt.py"),
+                     "--case", str(tdp / "case.json"),
+                     "--work", str(tdp / "work"), "--out", str(tdp / "out"),
+                     "--skip-render"],
+                    capture_output=True, timeout=180, env=env,
+                    stdin=subprocess.DEVNULL)
+                resf = tdp / "out" / "result.json"
+                if not resf.exists():
+                    self.fail(f"运行期探测未生成 result.json（exit={cp.returncode}）")
+                    return
+                d = json.loads(resf.read_text(encoding="utf-8"))
+                mr = d.get("main_result") or {}
+                probes = {
+                    "main_result.type_scale": mr.get("type_scale"),
+                    "main_result.n_slides": mr.get("n_slides"),
+                    "rendering": d.get("rendering"),
+                    "output_contract.all_present": (d.get("output_contract") or {}).get("all_present"),
+                }
+                empty = [k for k, v in probes.items() if not v]
+                if empty:
+                    for k in empty:
+                        self.fail(f"运行期 result.json 里 {k} 为空（字段名存在但没有值）")
+                else:
+                    self.ok(f"运行期 result.json 关键字段均有值（{len(probes)} 项）")
+
     # ------------------------------------------------------------ 13
     def check_type_scale(self) -> None:
         print("\n[13] 字号阶梯自洽")

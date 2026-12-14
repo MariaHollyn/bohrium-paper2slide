@@ -417,7 +417,8 @@ def main() -> int:
             "pdf_path": (str(out / "deck.pdf") if (out / "deck.pdf").exists() else None),
             "slide_size": build_report.get("slide_size"),
             "body_pt": body_pt,
-            "type_scale": scale.get("ladder"),
+            "type_scale": ((scale.get("scale") or {}).get("ladder")
+                           or scale.get("ladder")),
             "n_figures_placed": visuals_report.get("n_ok"),
             "n_figures_warn": visuals_report.get("n_warn"),
             "n_figures_skipped": visuals_report.get("n_skipped"),
