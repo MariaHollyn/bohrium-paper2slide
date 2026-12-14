@@ -1,0 +1,18 @@
+{
+  "case_id": "demo-paired",
+  "task": "评估干预前后（before/after）同一批受试者的 score 是否有配对差异。",
+  "data_file": "demo_paired_long.csv",
+  "data_dictionary": {
+    "score": {
+      "description": "评分",
+      "unit": "point"
+    }
+  },
+  "output_contract": {
+    "required_fields": [
+      "test_result",
+      "effect_size",
+      "conclusion"
+    ]
+  }
+}

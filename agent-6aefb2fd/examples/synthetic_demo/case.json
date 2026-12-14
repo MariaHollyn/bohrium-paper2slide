@@ -1,0 +1,62 @@
+{
+  "case_id": "demo-synthetic-001",
+  "task": "对合成混凝土强度实验记录做完整多步骤分析：导入→字段核对→清洗→统计→可视化→报告。",
+  "inputs": [
+    {
+      "path": "concrete_dirty.csv",
+      "kind": "csv",
+      "name": "concrete_dirty"
+    }
+  ],
+  "data_dictionary": {
+    "sample_id": {
+      "description": "试件编号（主键）",
+      "role": "id"
+    },
+    "mix_type": {
+      "description": "配合比类型",
+      "role": "group",
+      "unit": ""
+    },
+    "curing_days": {
+      "description": "养护龄期",
+      "unit": "day"
+    },
+    "strength_mpa": {
+      "description": "抗压强度",
+      "unit": "MPa"
+    },
+    "slump_mm": {
+      "description": "坍落度",
+      "unit": "mm"
+    },
+    "water_kg_m3": {
+      "description": "用水量",
+      "unit": "kg/m^3"
+    },
+    "batch": {
+      "description": "批次",
+      "role": "group"
+    }
+  },
+  "cleaning_policy": {
+    "missing_numeric": "median",
+    "missing_categorical": "mode",
+    "duplicates": "keep_first",
+    "outliers": "flag",
+    "outlier_method": "iqr",
+    "outlier_k": 1.5
+  },
+  "output_contract": {
+    "required_fields": [
+      "case_id",
+      "status",
+      "cleaned_data",
+      "statistics",
+      "figures",
+      "report",
+      "cleaning_log",
+      "uncertainty"
+    ]
+  }
+}

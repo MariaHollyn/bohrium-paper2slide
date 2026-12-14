@@ -1,0 +1,123 @@
+{
+  "version": "1.0.0",
+  "description": "Missing-value token dictionary for scientific tabular cleaning. Categories are intentionally semantic, not syntactic: NOT_TESTED (未检测), BELOW_LOD (低于检出限), MISSING_ENTRY (录入缺失), TRUE_ZERO (真值 0). Extend `tokens` and `patterns` as needed; never map a token to a numeric filler here.",
+  "semantics": {
+    "VALID": {
+      "label_cn": "有效值",
+      "label_en": "valid value",
+      "is_missing": false,
+      "usable_for_statistics": true,
+      "default_action": "keep",
+      "note": "Parsed value inside the validated domain."
+    },
+    "MISSING_ENTRY": {
+      "label_cn": "录入缺失",
+      "label_en": "missing entry",
+      "is_missing": true,
+      "usable_for_statistics": false,
+      "default_action": "mark_missing",
+      "note": "The record exists but the value was not captured, or a sentinel code was stored instead of a value. Never impute. Report and keep a blank cell plus an audit code."
+    },
+    "NOT_TESTED": {
+      "label_cn": "未检测",
+      "label_en": "not tested / not measured",
+      "is_missing": true,
+      "usable_for_statistics": false,
+      "default_action": "mark_missing",
+      "note": "The assay was not performed. Different from a failed recording: downstream users may want to exclude the subject from that assay's denominator entirely."
+    },
+    "BELOW_LOD": {
+      "label_cn": "低于检出限",
+      "label_en": "below limit of detection",
+      "is_missing": true,
+      "usable_for_statistics": false,
+      "default_action": "mark_censored",
+      "note": "Left-censored observation. It is not zero and not missing-at-random. Keep the cell blank for numeric use and record the censoring interval (0, LOD] in the audit. Do not substitute LOD/2 unless the workorder explicitly orders it."
+    },
+    "TRUE_ZERO": {
+      "label_cn": "真值 0",
+      "label_en": "true measured zero",
+      "is_missing": false,
+      "usable_for_statistics": true,
+      "default_action": "keep_zero",
+      "note": "A measured zero is a real value and must survive cleaning as numeric 0. Only reclassify when the field rule says the instrument encodes non-detect as 0."
+    },
+    "INVALID": {
+      "label_cn": "无效值",
+      "label_en": "invalid value",
+      "is_missing": true,
+      "usable_for_statistics": false,
+      "default_action": "quarantine",
+      "note": "Unparseable or physically impossible after parsing; moved to the audit trail, never overwritten in place."
+    }
+  },
+  "tokens": [
+    {"token": "", "match": "blank", "semantics": "MISSING_ENTRY", "confidence": "low", "note": "Blank cell. Cannot distinguish 'not tested' from 'not recorded' on its own; workorder/dictionary may override blank_semantics."},
+    {"token": " ", "match": "blank", "semantics": "MISSING_ENTRY", "confidence": "low", "note": "Whitespace-only cell is treated as blank."},
+    {"token": "NA", "match": "exact_ci", "semantics": "MISSING_ENTRY", "confidence": "high", "note": "Generic statistical missing marker."},
+    {"token": "N/A", "match": "exact_ci", "semantics": "MISSING_ENTRY", "confidence": "high", "note": "Generic not-available marker."},
+    {"token": "N.A.", "match": "exact_ci", "semantics": "MISSING_ENTRY", "confidence": "high", "note": "Generic not-available marker."},
+    {"token": "NA.", "match": "exact_ci", "semantics": "MISSING_ENTRY", "confidence": "high", "note": "Generic not-available marker."},
+    {"token": "NAN", "match": "exact_ci", "semantics": "MISSING_ENTRY", "confidence": "high", "note": "NaN written as text."},
+    {"token": "NULL", "match": "exact_ci", "semantics": "MISSING_ENTRY", "confidence": "high", "note": "Database NULL exported as text."},
+    {"token": "NONE", "match": "exact_ci", "semantics": "MISSING_ENTRY", "confidence": "high", "note": "Python/JSON None exported as text."},
+    {"token": "NIL", "match": "exact_ci", "semantics": "MISSING_ENTRY", "confidence": "medium", "note": "Nil marker."},
+    {"token": "-", "match": "exact", "semantics": "MISSING_ENTRY", "confidence": "medium", "note": "Single dash placeholder. Not a negative sign because no digits follow."},
+    {"token": "--", "match": "exact", "semantics": "MISSING_ENTRY", "confidence": "medium", "note": "Dash placeholder."},
+    {"token": "---", "match": "exact", "semantics": "MISSING_ENTRY", "confidence": "medium", "note": "Dash placeholder."},
+    {"token": ".", "match": "exact", "semantics": "MISSING_ENTRY", "confidence": "low", "note": "Dot placeholder."},
+    {"token": "?", "match": "exact", "semantics": "MISSING_ENTRY", "confidence": "medium", "note": "Question-mark placeholder."},
+    {"token": "??", "match": "exact", "semantics": "MISSING_ENTRY", "confidence": "medium", "note": "Question-mark placeholder."},
+    {"token": "#N/A", "match": "exact_ci", "semantics": "MISSING_ENTRY", "confidence": "high", "note": "Spreadsheet lookup failure."},
+    {"token": "#VALUE!", "match": "exact_ci", "semantics": "MISSING_ENTRY", "confidence": "high", "note": "Spreadsheet formula error exported as text."},
+    {"token": "#DIV/0!", "match": "exact_ci", "semantics": "MISSING_ENTRY", "confidence": "high", "note": "Spreadsheet formula error exported as text."},
+    {"token": "#REF!", "match": "exact_ci", "semantics": "MISSING_ENTRY", "confidence": "high", "note": "Spreadsheet formula error exported as text."},
+    {"token": "MISSING", "match": "exact_ci", "semantics": "MISSING_ENTRY", "confidence": "high", "note": "Explicit missing label."},
+    {"token": "NOT AVAILABLE", "match": "exact_ci", "semantics": "MISSING_ENTRY", "confidence": "high", "note": "Explicit not-available label."},
+    {"token": "UNKNOWN", "match": "exact_ci", "semantics": "MISSING_ENTRY", "confidence": "medium", "note": "Unknown value; still not a number."},
+    {"token": "未检测", "match": "exact", "semantics": "NOT_TESTED", "confidence": "high", "note": "中文：未检测 = assay not performed."},
+    {"token": "未测", "match": "exact", "semantics": "NOT_TESTED", "confidence": "high", "note": "中文：未测 = not measured."},
+    {"token": "未做", "match": "exact", "semantics": "NOT_TESTED", "confidence": "high", "note": "中文：未做 = not done."},
+    {"token": "未检验", "match": "exact", "semantics": "NOT_TESTED", "confidence": "high", "note": "中文：未检验 = not assayed."},
+    {"token": "NOT TESTED", "match": "exact_ci", "semantics": "NOT_TESTED", "confidence": "high", "note": "Explicit not-tested label."},
+    {"token": "NOT TESTED", "match": "exact_ci", "semantics": "NOT_TESTED", "confidence": "high", "note": "Duplicate-safe explicit label."},
+    {"token": "NOT MEASURED", "match": "exact_ci", "semantics": "NOT_TESTED", "confidence": "high", "note": "Explicit not-measured label."},
+    {"token": "NT", "match": "exact_ci", "semantics": "NOT_TESTED", "confidence": "medium", "note": "Common shorthand; can also mean 'not tested'."},
+    {"token": "N/M", "match": "exact_ci", "semantics": "NOT_TESTED", "confidence": "medium", "note": "Not measured shorthand."},
+    {"token": "<LOD", "match": "exact_ci", "semantics": "BELOW_LOD", "confidence": "high", "note": "Below limit of detection."},
+    {"token": "LOD", "match": "exact_ci", "semantics": "BELOW_LOD", "confidence": "medium", "note": "Bare LOD label; usually means below LOD in exports."},
+    {"token": "<LOQ", "match": "exact_ci", "semantics": "BELOW_LOD", "confidence": "high", "note": "Below limit of quantification."},
+    {"token": "BDL", "match": "exact_ci", "semantics": "BELOW_LOD", "confidence": "high", "note": "Below detection limit."},
+    {"token": "ND", "match": "exact_ci", "semantics": "BELOW_LOD", "confidence": "high", "note": "Not detected; for concentration assays this is left-censoring, not a missing entry."},
+    {"token": "N.D.", "match": "exact_ci", "semantics": "BELOW_LOD", "confidence": "high", "note": "Not detected."},
+    {"token": "NR", "match": "exact_ci", "semantics": "BELOW_LOD", "confidence": "low", "note": "Not reportable; treated as censored, verify against dictionary."},
+    {"token": "TRACE", "match": "exact_ci", "semantics": "BELOW_LOD", "confidence": "medium", "note": "Trace amount; below quantification."},
+    {"token": "未检出", "match": "exact", "semantics": "BELOW_LOD", "confidence": "high", "note": "中文：未检出 = not detected (below LOD)."},
+    {"token": "低于检出限", "match": "exact", "semantics": "BELOW_LOD", "confidence": "high", "note": "中文：低于检出限."},
+    {"token": "低于检测限", "match": "exact", "semantics": "BELOW_LOD", "confidence": "high", "note": "中文：低于检测限."},
+    {"token": "<检测限", "match": "exact", "semantics": "BELOW_LOD", "confidence": "high", "note": "中文：<检测限."},
+    {"token": "0", "match": "numeric_zero", "semantics": "TRUE_ZERO", "confidence": "medium", "note": "Numeric zero preserved as a measured value. If the assay encodes non-detect as 0, set zero_semantics=NOT_TESTED in the field rule."},
+    {"token": "0.0", "match": "numeric_zero", "semantics": "TRUE_ZERO", "confidence": "medium", "note": "Numeric zero preserved as a measured value."},
+    {"token": "0.00", "match": "numeric_zero", "semantics": "TRUE_ZERO", "confidence": "medium", "note": "Numeric zero preserved as a measured value."},
+    {"token": "0.000", "match": "numeric_zero", "semantics": "TRUE_ZERO", "confidence": "medium", "note": "Numeric zero preserved as a measured value."}
+  ],
+  "patterns": [
+    {"pattern": "^<\\s*(lod|loq|dl|detection limit|检出限|检测限|定量限)([\\s:=].*)?$", "semantics": "BELOW_LOD", "confidence": "high", "note": "Inequality form of below-LOD, any casing/spacing."},
+    {"pattern": "^<\\s*[0-9]+([.][0-9]+)?\\s*[a-zA-Z%/µμ.]+$", "semantics": "BELOW_LOD", "confidence": "high", "note": "Inequality against an explicit threshold, e.g. '<0.05 mg/L'."},
+    {"pattern": "^(bdl|below detection|below lod|not detected|none detected)$", "semantics": "BELOW_LOD", "confidence": "high", "note": "English below-detection phrases."},
+    {"pattern": "^(未检出|未测出|阴性)$", "semantics": "BELOW_LOD", "confidence": "medium", "note": "中文阴性/未检出表述；阴性仅在浓度字段成立，字段规则可覆盖。"},
+    {"pattern": "^[-+]?9{3,}([.]0*)?$", "semantics": "MISSING_ENTRY", "confidence": "high", "note": "Sentinel code built from 9s (e.g. -999, 9999)."},
+    {"pattern": "^-[+]?9{2}[.]9+$", "semantics": "MISSING_ENTRY", "confidence": "medium", "note": "Negative sentinel with a decimal tail such as -99.9."},
+    {"pattern": "^[-+]?8{3,}([.]0*)?$", "semantics": "MISSING_ENTRY", "confidence": "high", "note": "Sentinel code built from 8s (e.g. -888)."},
+    {"pattern": "^(n/?a|not\\s+applicable|not\\s+available)$", "semantics": "MISSING_ENTRY", "confidence": "high", "note": "Not-applicable phrase."},
+    {"pattern": "^[-—–]+$", "semantics": "MISSING_ENTRY", "confidence": "medium", "note": "Any dash run placeholder."},
+    {"pattern": "^(null|nil|none|nan)$", "semantics": "MISSING_ENTRY", "confidence": "high", "note": "Null-like programming literals."}
+  ],
+  "numeric_sentinels": [-999, -9999, -99, -99999, -888, 9999, 99999],
+  "defaults": {
+    "blank_semantics": "MISSING_ENTRY",
+    "unknown_token_semantics": "MISSING_ENTRY",
+    "zero_semantics": "TRUE_ZERO",
+    "case_sensitive_numeric_sentinels": false
+  }
+}

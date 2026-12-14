@@ -1,0 +1,8 @@
+# Scientific data visualization skill - runtime dependencies
+# Python 3.10+
+pandas>=1.5
+numpy>=1.23
+# Optional: matplotlib enables actual figure rendering.
+# Without it the skill still runs: chart selection and axis-integrity checks
+# do not depend on matplotlib, and figures degrade to reproducible spec JSON.
+# matplotlib>=3.5

@@ -1,0 +1,5 @@
+# Series figure style unification skill - runtime dependencies
+# Python 3.10+
+# No third-party dependencies required (standard library only).
+# Optional: PNG preview generation
+cairosvg>=2.5; extra == 'preview'

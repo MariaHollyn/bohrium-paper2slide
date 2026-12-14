@@ -1,0 +1,105 @@
+{
+  "version": "1.0.0",
+  "description": "Reversible unit conversion registry. Model: canonical_value = value * factor + offset, with factor/offset given as exact rational strings. Every conversion is invertible analytically: value = (canonical_value - offset) / factor. Display rounding never feeds back into the stored canonical value, so round-trips are exact at full precision.",
+  "precision_policy": {
+    "store": "converted value kept as an exact fraction (numerator/denominator) plus a decimal string with up to 15 significant digits",
+    "display": "rounded only in the *_display column, using the field rule significant_figures or decimal_places",
+    "roundtrip_check": "re-convert the stored full-precision value back to the source unit and compare exactly; a mismatch is reported as lossy",
+    "forbid": "never round an intermediate result and then convert again"
+  },
+  "dimensions": {
+    "mass_concentration": {
+      "canonical": "mg/L",
+      "note": "1 mg/L = 1 µg/mL exactly. mg/dL is a mass concentration (10 mg/L), not a molar concentration.",
+      "units": {
+        "mg/L": {"factor": "1", "offset": "0", "aliases": ["mg/l", "mg·L-1", "mg L-1", "mg/L-1", "毫克/升"]},
+        "μg/mL": {"factor": "1", "offset": "0", "aliases": ["ug/mL", "µg/mL", "mcg/mL", "μg/ml", "ug/ml", "微克/毫升"]},
+        "mg/dL": {"factor": "10", "offset": "0", "aliases": ["mg/dl"]},
+        "g/L": {"factor": "1000", "offset": "0", "aliases": ["g/l", "克/升"]},
+        "g/dL": {"factor": "10000", "offset": "0", "aliases": ["g/dl"]},
+        "μg/L": {"factor": "0.001", "offset": "0", "aliases": ["ug/L", "µg/L", "mcg/L", "ug/l", "微克/升"]},
+        "ng/mL": {"factor": "0.001", "offset": "0", "aliases": ["ng/ml"]},
+        "ng/L": {"factor": "0.000001", "offset": "0", "aliases": ["ng/l"]},
+        "mg/mL": {"factor": "1000", "offset": "0", "aliases": ["mg/ml"]},
+        "kg/L": {"factor": "1000000", "offset": "0", "aliases": ["kg/l"]},
+        "pg/mL": {"factor": "0.000001", "offset": "0", "aliases": ["pg/ml"]}
+      }
+    },
+    "amount_concentration": {
+      "canonical": "mol/L",
+      "note": "Molar units only convert within themselves. Converting molar to mass concentration needs a molar mass; supply it in the workorder (molar_mass_g_per_mol) or the conversion is refused.",
+      "units": {
+        "mol/L": {"factor": "1", "offset": "0", "aliases": ["mol/l", "M"]},
+        "mmol/L": {"factor": "0.001", "offset": "0", "aliases": ["mmol/l", "mM"]},
+        "μmol/L": {"factor": "0.000001", "offset": "0", "aliases": ["umol/L", "µmol/L", "umol/l", "μmol/l", "µmol/l"]},
+        "nmol/L": {"factor": "0.000000001", "offset": "0", "aliases": ["nmol/l", "nM"]},
+        "pmol/L": {"factor": "0.000000000001", "offset": "0", "aliases": ["pmol/l", "pM"]}
+      }
+    },
+    "mass": {
+      "canonical": "kg",
+      "units": {
+        "kg": {"factor": "1", "offset": "0", "aliases": ["kilogram"]},
+        "g": {"factor": "0.001", "offset": "0", "aliases": ["gram"]},
+        "mg": {"factor": "0.000001", "offset": "0", "aliases": ["milligram"]},
+        "μg": {"factor": "0.000000001", "offset": "0", "aliases": ["ug", "µg", "mcg"]},
+        "ng": {"factor": "0.000000000001", "offset": "0", "aliases": []},
+        "lb": {"factor": "0.45359237", "offset": "0", "aliases": ["pound"]}
+      }
+    },
+    "volume": {
+      "canonical": "L",
+      "units": {
+        "L": {"factor": "1", "offset": "0", "aliases": ["l", "liter", "litre"]},
+        "dL": {"factor": "0.1", "offset": "0", "aliases": ["dl"]},
+        "mL": {"factor": "0.001", "offset": "0", "aliases": ["ml", "毫升"]},
+        "μL": {"factor": "0.000001", "offset": "0", "aliases": ["uL", "µL", "ul", "微升"]},
+        "m3": {"factor": "1000", "offset": "0", "aliases": ["m³", "立方米"]}
+      }
+    },
+    "time": {
+      "canonical": "s",
+      "units": {
+        "s": {"factor": "1", "offset": "0", "aliases": ["sec", "second"]},
+        "min": {"factor": "60", "offset": "0", "aliases": ["minute"]},
+        "h": {"factor": "3600", "offset": "0", "aliases": ["hr", "hour"]},
+        "d": {"factor": "86400", "offset": "0", "aliases": ["day"]}
+      }
+    },
+    "temperature": {
+      "canonical": "K",
+      "note": "Affine, not multiplicative. canonical = value * factor + offset.",
+      "units": {
+        "K": {"factor": "1", "offset": "0", "aliases": ["kelvin"]},
+        "°C": {"factor": "1", "offset": "273.15", "aliases": ["C", "degC", "摄氏度"]},
+        "°F": {"factor": "5/9", "offset": "45967/180", "aliases": ["F", "degF", "华氏度"]}
+      }
+    },
+    "radioactivity": {
+      "canonical": "Bq",
+      "units": {
+        "Bq": {"factor": "1", "offset": "0", "aliases": []},
+        "kBq": {"factor": "1000", "offset": "0", "aliases": []},
+        "MBq": {"factor": "1000000", "offset": "0", "aliases": []},
+        "Ci": {"factor": "37000000000", "offset": "0", "aliases": ["curie"]},
+        "mCi": {"factor": "37000000", "offset": "0", "aliases": []},
+        "μCi": {"factor": "37000", "offset": "0", "aliases": ["uCi"]}
+      }
+    },
+    "count_concentration": {
+      "canonical": "10^9/L",
+      "note": "Cell counts. Cells/L and 10^9/L differ by 1e9.",
+      "units": {
+        "10^9/L": {"factor": "1", "offset": "0", "aliases": ["10^9/l", "x10^9/L", "×10^9/L", "10⁹/L", "G/L"]},
+        "10^12/L": {"factor": "1000", "offset": "0", "aliases": ["10^12/l", "x10^12/L", "×10^12/L", "10¹²/L", "T/L"]},
+        "10^6/L": {"factor": "0.001", "offset": "0", "aliases": ["10^6/l", "x10^6/L", "/uL", "/µL"]},
+        "cells/L": {"factor": "0.000000001", "offset": "0", "aliases": ["cells/l", "/L"]}
+      }
+    }
+  },
+  "refusals": {
+    "molar_to_mass": "Molar concentration cannot be converted to mass concentration without a molar mass. Set field rule molar_mass_g_per_mol to enable; otherwise the pipeline keeps the source unit and records the refusal in uncertainty.",
+    "dimension_mismatch": "Source and target units belong to different dimensions; the pipeline refuses and records the mismatch instead of guessing.",
+    "percent_fraction": "Percent-to-fraction conversions are field-specific (e.g. Hb g/L vs %). The generic registry refuses and requires an explicit field-level factor from the workorder."
+  }
+}

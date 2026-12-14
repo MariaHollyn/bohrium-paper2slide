@@ -1,0 +1,21 @@
+# 依赖
+
+# ---- 必需 ----
+# 生成与编辑 .pptx（占位符继承、母版/版式读取、图片插入都要它）
+python-pptx>=0.6.21,<2.0
+
+# 读图片像素尺寸以做等比缩放（只用到 Image.open().size）
+Pillow>=9.0
+
+# ---- 可选 ----
+# 核对渲染出的 PDF 页数与页面尺寸（render_deck 的页数一致性、版心检查）
+pypdf>=3.0
+
+# ---- 说明 ----
+# 其余全部使用 Python 标准库：
+#   json / re / pathlib / subprocess / zipfile / hashlib / unicodedata / unicodedata2
+# 不依赖 numpy / pandas / scipy。
+# 不依赖任何云端服务、OCR 或翻译 API。
+# 不依赖 LibreOffice / WPS 的 Python 绑定：渲染通过命令行子进程调用，
+# 环境没有渲染器时 render_report.json 如实标 skipped，绝不假装渲染成功。
+# 中文字体不需要在 Python 侧安装：字体来自模板主题，缺失由渲染机负责报告。

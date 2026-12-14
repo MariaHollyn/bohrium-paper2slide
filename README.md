@@ -1,26 +1,50 @@
-# paper2slide — 论文转学术 PPT
+# 玻尔北化分站赛第二期 · 学术 PPT 与科研数据 Skill 作品集
 
-`paper2slide` 是一个可被 Agent 调用的 Skill：把一篇论文（PDF/文本，可选 `.pptx` 模板）
-转成**可编辑**的学术汇报 PPT，并为每一页保留**可回溯的论文证据映射**与不重复页面文字的讲解备注。
+> 本仓库收录 **玻尔高校挑战赛 · 北化分站赛 第二期** 的参赛 Skill 作品。
+> 全部为可被 Agent 直接调用的纯文本 Skill 包（Markdown + Python），
+> **不含任何二进制文件**，评审无需登录即可浏览与下载。
 
-> 本仓库为「玻尔高校挑战赛 · 北化分站赛 第二期 · 学术 PPT 赛道」赛题
-> 《论文转学术 PPT》（`ppt-c7b80f0d`）的参赛作品。
+## 怎么用
 
-## 作品位置
+每个作品目录下都有：
 
-- 作品目录：[`paper2slide/`](paper2slide)
-- Skill 本体：[`paper2slide/SKILL.md`](paper2slide/SKILL.md)
-- 使用说明：[`paper2slide/USAGE.md`](paper2slide/USAGE.md)
-- 提交说明：[`paper2slide/SUBMISSION.md`](paper2slide/SUBMISSION.md)
-- 最小示例：[`paper2slide/EXMPLE.md`](paper2slide/EXMPLE.md)
-- 可运行脚本：[`paper2slide/scripts/`](paper2slide/scripts)
+| 文件 | 作用 |
+|-|-|
+| `SKILL.md` | **入口**：用途、适用条件、输入输出契约、调用方式 |
+| `USAGE.md` | 完整调用步骤、参数说明、限制、失败处理、自查 |
+| `EXAMPLES.md` | 最小调用示例（明确标注为示例，非正式案例结果） |
+| `SUBMISSION.md` | 好任务 / 好作品 / 好效果 三段式说明 |
+| `requirements.txt` | 依赖与版本 |
+| `CHANGELOG.md` | 变更记录与验证记录 |
+| `scripts/` | 实际可运行的 Python 脚本（含 `selfcheck.py` 自检） |
 
-## 它能做什么
+## 作品索引
 
-论文是连续叙述，PPT 是页级离散表达，两者之间是一次**结构重写**而非格式转换。
-本 Skill 的六步流程：主线抽取 → 页结构分层 → **证据挂载** → 讲解备注 → 套模板 → 渲染校验。
-其中证据挂载由 `scripts/check_evidence.py` 做机器校验（引用存在性、页码一致、数值原文可查、
-证据强度、来源覆盖、单位齐全），任一阻断即失败——从机制上杜绝「引用了论文里不存在的图」。
+| # | 赛题 ID | 作品 | 目录 | 一句话 |
+|-|-|-|-|-|
+| 1 | `agent-6aefb2fd` | 科研多步骤数据分析 | [`agent-6aefb2fd/`](agent-6aefb2fd) | 把一份脏数据从加载到结论的多步分析串成可复跑流程 |
+| 2 | `challenge-9562cc8d` | 科研数据可视化 | [`challenge-9562cc8d/`](challenge-9562cc8d) | 按数据形态选图型、生成规范图表并核查可读性 |
+| 3 | `challenge-a0e888fa` | 科研数据清洗与处理 | [`challenge-a0e888fa/`](challenge-a0e888fa) | 缺失/异常/重复/单位不一致的系统化清理与留痕 |
+| 4 | `challenge-c0e1e220` | 统计分析与结果解读 | [`challenge-c0e1e220/`](challenge-c0e1e220) | 按数据结构选检验、给出效应量与前提假设核查 |
+| 5 | `challenge-aa714625` | 科研绘图·规范导出与文件检查 | [`challenge-aa714625/`](challenge-aa714625) | 投稿前检查分辨率/色彩空间/字体/嵌入并给出修复动作 |
+| 6 | `challenge-c6011c12` | 科研绘图·系列图的素材与风格统一 | [`challenge-c6011c12/`](challenge-c6011c12) | 把多张图统一成同一视觉规范，并校验一致性 |
+| 7 | `challenge-f2630d48` | 科研绘图·文字修正与中英双语排版 | [`challenge-f2630d48/`](challenge-f2630d48) | 修正图内文字错误并生成中英双语版，不自行翻译 |
+| 8 | `ppt-6ad93034` | 学术 PPT 生成与编辑 | [`ppt-6ad93034/`](ppt-6ad93034) | 论文→页级提纲→可编辑 pptx，并按修订指令迭代、逐页 diff 可回退 |
+| 9 | `ppt-710fbc72` | 学术 PPT 模板与格式适配 | [`ppt-710fbc72/`](ppt-710fbc72) | 证明母版/版式/占位符继承真实发生，并保证整册批量一致 |
 
-硬性约束：仅依赖 `python-pptx` / `Pillow` / `pypdf` / 标准库；无导出后端、矢量图不可抽、
-模板占位符不足等情况一律降级为 `partial`/`failed` 并留痕，**不伪装成功**。
+## 共同的质量约定
+
+这 10 个作品遵守同一套硬规则，便于横向复核：
+
+1. **只交文本**：包内不允许出现 pdf/docx/pptx/png/xlsx/zip/pyc 等二进制；
+   每个包都有 `scripts/selfcheck.py` 做机器自检。
+2. **不编造**：没有实际运行的检查不得声称"已验证"；无法执行的项标
+   `skipped` 而不是 `pass`。
+3. **不静默丢弃**：任何跳过、降级、无法处理的情况都写进 `result.json` 的
+   `uncertainty` / `notes`。
+4. **数字可对账**：报告里的数字必须与结果文件一致。
+5. **失败不伪装**：缺图、缺模板、缺渲染器等情况降级为 `partial` 并写明原因。
+
+## 许可
+
+仅供赛事评审与学习交流使用。

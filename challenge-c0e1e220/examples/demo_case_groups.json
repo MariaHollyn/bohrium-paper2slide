@@ -1,0 +1,23 @@
+{
+  "case_id": "demo-groups",
+  "task": "比较三个实验组（A/B/C）之间的 response 差异，给出描述统计、检验、效应量和置信区间，并解释结果。",
+  "data_file": "demo_groups_normal.csv",
+  "data_dictionary": {
+    "response": {
+      "description": "响应值（合成示例）",
+      "unit": "a.u."
+    },
+    "group": {
+      "description": "实验组别"
+    }
+  },
+  "output_contract": {
+    "required_fields": [
+      "analysis_question",
+      "descriptives",
+      "test_result",
+      "effect_size",
+      "conclusion"
+    ]
+  }
+}

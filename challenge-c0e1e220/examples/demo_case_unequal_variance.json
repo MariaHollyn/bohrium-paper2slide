@@ -1,0 +1,18 @@
+{
+  "case_id": "demo-unequal-variance",
+  "task": "比较 T1/T2/T3 三个处理组之间的 score 差异（各组离散程度可能不同）。",
+  "data_file": "demo_unequal_variance.csv",
+  "data_dictionary": {
+    "score": {
+      "description": "评分",
+      "unit": "point"
+    }
+  },
+  "output_contract": {
+    "required_fields": [
+      "test_result",
+      "effect_size",
+      "conclusion"
+    ]
+  }
+}

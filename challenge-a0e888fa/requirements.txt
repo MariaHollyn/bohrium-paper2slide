@@ -1,0 +1,5 @@
+# Scientific data cleaning skill - runtime dependencies
+# Python 3.10+
+pandas>=1.5
+numpy>=1.23
+openpyxl>=3.0

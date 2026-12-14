@@ -1,0 +1,18 @@
+{
+  "case_id": "demo-skewed-two-group",
+  "task": "比较 control 与 treatment 两组的时间指标是否有差异（数据可能偏态）。",
+  "data_file": "demo_two_skewed.csv",
+  "data_dictionary": {
+    "time_to_event_h": {
+      "description": "事件时间",
+      "unit": "h"
+    }
+  },
+  "output_contract": {
+    "required_fields": [
+      "test_result",
+      "effect_size",
+      "conclusion"
+    ]
+  }
+}

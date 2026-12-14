@@ -1,0 +1,179 @@
+{
+  "version": "1.0",
+  "updated": "2026-12-14",
+  "description": "设计结构 × 假设检验结果 → 检验方法 的决策矩阵。select_test.py 逐条评估 requires，第一条全部满足的规则被选中；requires 为空的对象是兜底规则。normality_ok / equal_variance_ok 取 True/False（None 视为不满足）；*_ge / *_le 为数值阈值比较。",
+  "condition_keys": {
+    "normality_ok": "假设检验中正态性是否全部满足（True/False）",
+    "equal_variance_ok": "方差齐性是否满足（Levene/Brown-Forsythe p>alpha）",
+    "min_group_n_ge": "最小组样本量下限",
+    "n_groups_ge": "组数下限",
+    "variance_ratio_le": "最大/最小方差比上限",
+    "n_pairs_ge": "配对对数下限"
+  },
+  "designs": {
+    "two_groups_independent": {
+      "label": "两组独立样本比较",
+      "rules": [
+        {
+          "requires": {"normality_ok": true, "equal_variance_ok": true, "min_group_n_ge": 10},
+          "test": "student_t",
+          "why": "两组独立、均近似正态、方差齐且每组 n≥10：两样本 t 检验（合并方差）"
+        },
+        {
+          "requires": {"normality_ok": true, "equal_variance_ok": false, "min_group_n_ge": 10},
+          "test": "welch_t",
+          "why": "正态但方差不齐： Welch t 检验（不假设等方差，自由度校正）"
+        },
+        {
+          "requires": {"normality_ok": true, "equal_variance_ok": true},
+          "test": "welch_t",
+          "why": "正态且方差齐但样本量偏小：仍用 Welch t（小样本下更稳健），并在解释中提示功效不足"
+        },
+        {
+          "requires": {},
+          "test": "mann_whitney",
+          "why": "正态性不满足或无法判定：Mann-Whitney U（秩和）检验，报告秩双列相关"
+        }
+      ]
+    },
+    "multi_group_independent": {
+      "label": "三组及以上独立样本比较",
+      "rules": [
+        {
+          "requires": {"normality_ok": true, "equal_variance_ok": true, "min_group_n_ge": 5},
+          "test": "anova",
+          "why": "多组独立、各组近似正态、方差齐：单因素方差分析（F 检验），事后两两比较并做多重比较校正"
+        },
+        {
+          "requires": {"normality_ok": true, "equal_variance_ok": false},
+          "test": "welch_anova",
+          "why": "多组独立、正态但方差不齐：Welch 校正方差分析，事后用 Welch t + Holm 校正"
+        },
+        {
+          "requires": {},
+          "test": "kruskal",
+          "why": "多组独立但不满足正态性或假设无法判定：Kruskal-Wallis 检验，事后两两 Mann-Whitney + Holm 校正"
+        }
+      ]
+    },
+    "paired_two_conditions": {
+      "label": "配对两条件比较",
+      "rules": [
+        {
+          "requires": {"normality_ok": true, "n_pairs_ge": 10},
+          "test": "paired_t",
+          "why": "配对差值近似正态且对数≥10：配对 t 检验，报告 Cohen's dz"
+        },
+        {
+          "requires": {"normality_ok": true},
+          "test": "paired_t",
+          "why": "差值近似正态但配对较少：配对 t 检验并在解释中提示功效不足"
+        },
+        {
+          "requires": {},
+          "test": "wilcoxon",
+          "why": "差值正态性不满足或无法判定：Wilcoxon 符号秩检验，报告配对秩双列效应量"
+        }
+      ]
+    },
+    "correlation": {
+      "label": "两连续变量关联",
+      "rules": [
+        {
+          "requires": {"normality_ok": true},
+          "test": "pearson",
+          "why": "两变量均近似正态：Pearson r 与 Fisher z 置信区间"
+        },
+        {
+          "requires": {},
+          "test": "spearman",
+          "why": "不满足双变量正态或关系可能非线性：Spearman ρ（秩相关），区间用 bootstrap"
+        }
+      ]
+    }
+  },
+  "tests": {
+    "student_t": {
+      "label": "两样本 t 检验（合并方差）",
+      "family": "parametric",
+      "effect_sizes": ["cohens_d", "hedges_g"],
+      "assumes": ["两组独立", "组内近似正态", "方差齐"],
+      "not_valid_when": ["组数≥3", "配对设计", "严重偏态且小样本"]
+    },
+    "welch_t": {
+      "label": "Welch t 检验",
+      "family": "parametric",
+      "effect_sizes": ["cohens_d", "hedges_g"],
+      "assumes": ["两组独立", "组内近似正态", "不要求方差齐"],
+      "not_valid_when": ["组数≥3", "配对设计", "严重偏态且小样本"]
+    },
+    "mann_whitney": {
+      "label": "Mann-Whitney U 检验",
+      "family": "nonparametric",
+      "effect_sizes": ["rank_biserial"],
+      "assumes": ["两组独立", "分布形状相近时解释为中位数位置差异"],
+      "not_valid_when": ["配对设计", "组数≥3", "分布形状差异很大时只能解释为随机优势"]
+    },
+    "anova": {
+      "label": "单因素方差分析",
+      "family": "parametric",
+      "effect_sizes": ["eta_squared", "omega_squared"],
+      "assumes": ["多组独立", "组内近似正态", "方差齐"],
+      "not_valid_when": ["方差不齐（改用 Welch ANOVA）", "严重偏态", "存在配对/重复测量"]
+    },
+    "welch_anova": {
+      "label": "Welch 校正方差分析",
+      "family": "parametric",
+      "effect_sizes": ["eta_squared", "omega_squared"],
+      "assumes": ["多组独立", "组内近似正态", "不要求方差齐"],
+      "not_valid_when": ["严重偏态", "组数过多且样本极小"]
+    },
+    "kruskal": {
+      "label": "Kruskal-Wallis 检验",
+      "family": "nonparametric",
+      "effect_sizes": ["epsilon_squared", "rank_biserial"],
+      "assumes": ["多组独立", "分布形状相近时解释为中位数位置差异"],
+      "not_valid_when": ["配对设计", "需要均值差异的量化结论"]
+    },
+    "paired_t": {
+      "label": "配对 t 检验",
+      "family": "parametric",
+      "effect_sizes": ["cohens_dz"],
+      "assumes": ["配对结构明确", "差值近似正态"],
+      "not_valid_when": ["配对关系不确定", "差值严重偏态或存在极端值"]
+    },
+    "wilcoxon": {
+      "label": "Wilcoxon 符号秩检验",
+      "family": "nonparametric",
+      "effect_sizes": ["rank_biserial_paired"],
+      "assumes": ["配对结构明确", "差值分布对称（否则只解释为随机优势）"],
+      "not_valid_when": ["配对关系不确定"]
+    },
+    "pearson": {
+      "label": "Pearson 相关",
+      "family": "parametric",
+      "effect_sizes": ["pearson_r"],
+      "assumes": ["观测独立", "两变量近似二元正态", "线性关系"],
+      "not_valid_when": ["非线性关系", "异常值主导", "变量为有序分类"]
+    },
+    "spearman": {
+      "label": "Spearman 秩相关",
+      "family": "nonparametric",
+      "effect_sizes": ["spearman_rho"],
+      "assumes": ["观测独立", "单调关系（不要求线性/正态）"],
+      "not_valid_when": ["关系非单调", "大量并列秩导致解释困难"]
+    }
+  },
+  "posthoc": {
+    "anova": {"method": "pairwise_t_holm", "correction": "holm", "family_size": "k*(k-1)/2"},
+    "welch_anova": {"method": "pairwise_welch_holm", "correction": "holm"},
+    "kruskal": {"method": "pairwise_mannwhitney_holm", "correction": "holm"},
+    "student_t": {"method": "none"},
+    "welch_t": {"method": "none"},
+    "mann_whitney": {"method": "none"},
+    "paired_t": {"method": "none"},
+    "wilcoxon": {"method": "none"},
+    "pearson": {"method": "none"},
+    "spearman": {"method": "none"}
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "case_id": "demo-correlation",
+  "task": "分析 cement_content 与 strength_mpa 之间的相关关系，给出区间估计。",
+  "data_file": "demo_correlation.csv",
+  "data_dictionary": {
+    "cement_content": {
+      "description": "水泥掺量",
+      "unit": "kg/m3"
+    },
+    "strength_mpa": {
+      "description": "抗压强度",
+      "unit": "MPa"
+    }
+  },
+  "output_contract": {
+    "required_fields": [
+      "test_result",
+      "effect_size",
+      "conclusion"
+    ]
+  }
+}

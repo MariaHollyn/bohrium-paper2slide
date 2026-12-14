@@ -1,0 +1,6 @@
+# Scientific figure export & preflight skill - runtime dependencies
+# Python 3.10+
+# Verified with: matplotlib 3.10.7, Pillow 12.3.0, pypdf 6.21.4
+matplotlib>=3.5
+Pillow>=9
+pypdf>=3
