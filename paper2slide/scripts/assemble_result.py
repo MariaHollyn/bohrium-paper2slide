@@ -109,19 +109,121 @@ def main() -> int:
         else:
             status = "success"
 
-    # Carry every contract field; absent capability stays null with a reason.
+    # Carry every contract field. 契约字段名是**结果字段名**，不是文件名 ——
+    # 早期实现用 os.path.join(outdir, key) 把字段名当路径拼，导致除了恰好
+    # 与产物同名的字段外，一律 present=False（例如 provenance 永远缺失）。
+    # 现改为：先在 result 的各个容器里找同名取值，找不到才退回"同名文件"这条路。
+    provisional = {
+        "case_id": case_id,
+        "status": status,
+        "main_result": None,          # 下面填充
+        "evidence": None,
+        "sources": None,
+        "rendering": None,
+        "template": None,
+        "notes": None,
+        "change_log": None,
+        "uncertainty": None,
+        "generated_at": None,
+    }
+
+    def _lookup(key: str):
+        """按契约字段名取值：先看直挂字段，再看常见容器，最后才是同名文件。"""
+        if key in ("case_id", "status"):
+            return provisional[key]
+        # 契约字段名本身就是一个容器名（main_result / sources / evidence …）：
+        # 直接返回整个容器，而不是去容器里找同名子键。
+        if key in ("main_result", "evidence", "sources", "rendering",
+                   "template", "notes", "change_log", "uncertainty",
+                   "generated_at"):
+            block = provisional.get(key)
+            return block if block not in (None, "", [], {}) else None
+        if key == "provenance":
+            return {
+                "generator": "paper2slide",
+                "case_id": case_id,
+                "inputs": {
+                    "paper": rel(source_pdf) if 'source_pdf' in dir() else None,
+                    "case": rel(args.case) if args.case else None,
+                },
+                "outputs": {
+                    "deck": rel(args.deck),
+                    "pdf": rel(args.pdf if args.pdf else render.get("pdf")),
+                    "previews": len(previews),
+                },
+                "generated_at": _dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+            }
+        containers = ("main_result", "evidence", "sources", "rendering",
+                      "template", "notes", "change_log", "uncertainty")
+        for c in containers:
+            block = provisional.get(c)
+            if isinstance(block, dict) and key in block and block[key] not in (None, "", [], {}):
+                return block[key]
+        # 最后：如果输出目录里真有同名文件，给出相对路径（旧行为，保留兼容）
+        cand = os.path.join(outdir, key)
+        if os.path.exists(cand):
+            return rel(cand)
+        return None
+
+    provisional["main_result"] = {
+        "editable_deck": rel(args.deck),
+        "pdf_export": rel(args.pdf if args.pdf else render.get("pdf")),
+        "slide_count": (render.get("geometry") or {}).get("slide_count"),
+        "preview_pages": previews,
+    }
+    provisional["evidence"] = {
+        "map": rel(args.evidence_map) if args.evidence_map
+                else rel(os.path.join(outdir, "evidence_map.json")),
+        "validation": {
+            "status": evidence.get("status"),
+            "counts": evidence.get("counts"),
+        },
+    }
+    provisional["sources"] = {
+        "paper_pages_read": run_log.get("paper_pages_read"),
+        "figures_available": (run_log.get("figure_index") or {}).get("figure_count"),
+        "tables_available": (run_log.get("figure_index") or {}).get("table_count"),
+    }
+    provisional["rendering"] = {
+        "backend": (render.get("export") or {}).get("backend"),
+        "geometry_issues": (render.get("geometry") or {}).get("issues", [])[:20],
+        "ink_findings": (render.get("ink_margins") or {}).get("findings", [])[:20],
+    }
+    provisional["template"] = {
+        "honoured": style.get("template") is not None,
+        "template": style.get("template"),
+        "deviations": style.get("deviations", [])[:50],
+    }
+    provisional["notes"] = {"file": rel(args.notes)}
+    provisional["change_log"] = run_log.get("change_log", [])
+    provisional["uncertainty"] = uncertainty
+    provisional["generated_at"] = _dt.datetime.now().astimezone().isoformat(timespec="seconds")
+
     contract_fields: dict = {}
-    for key, requirement in contract.items():
-        value = rel(os.path.join(outdir, key)) if isinstance(key, str) else None
+    contract_values: dict = {}
+    # 契约有两种写法：
+    #   {"required_fields": ["a","b"]}         <- 平台常见
+    #   {"a": {...}, "b": {...}}               <- JSON-Schema 风格
+    # 统一成 [(字段名, 要求)] 再遍历，避免把 "required_fields" 本身当成字段名。
+    if isinstance(contract.get("required_fields"), list):
+        contract_items = [(k, True) for k in contract["required_fields"] if isinstance(k, str)]
+    elif isinstance(contract.get("required"), list):
+        contract_items = [(k, True) for k in contract["required"] if isinstance(k, str)]
+    else:
+        contract_items = [(k, v) for k, v in contract.items() if isinstance(k, str)]
+
+    for key, requirement in contract_items:
+        value = _lookup(key)
+        contract_values[key] = value
         contract_fields[key] = {
             "required": requirement if not isinstance(requirement, dict) else True,
-            "value": value,
             "present": value is not None,
         }
 
     result = {
         "case_id": case_id,
         "status": status,
+        "provenance": contract_values.get("provenance"),
         "main_result": {
             "editable_deck": rel(args.deck),
             "pdf_export": rel(args.pdf if args.pdf else render.get("pdf")),
