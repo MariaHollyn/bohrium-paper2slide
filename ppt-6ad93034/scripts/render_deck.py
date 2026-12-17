@@ -181,18 +181,73 @@ def render_with_wps(deck: Path, out_dir: Path, conv: str) -> dict:
     """用 WPS 命令行转 PDF。WPS 的参数形式与 LibreOffice 不同。"""
     out_dir.mkdir(parents=True, exist_ok=True)
     pdf = out_dir / (deck.stem + ".pdf")
-    cmd = [conv, "ppt2pdf", f"-i{deck.resolve()}", f"-o{out_dir.resolve()}"]
-    r = run_cmd(cmd, timeout=300)
-    found = pdf if pdf.exists() else None
-    if not found:
-        # 有的版本输出到同名但不同后缀/目录，扫一遍
-        for cand in out_dir.glob("*.pdf"):
+    # 实测这台机器的 kwpsconvert 只认
+    #   kwpsconvert ppt2pdf <deck> --output <pdf>
+    # 旧的 `-i<path> -o<dir>` 会"正常退出但不产出文件"，导致渲染被误判为不可用。
+    attempts = [
+        [conv, "ppt2pdf", str(deck.resolve()), "--output", str(pdf.resolve())],
+        [conv, "ppt2pdf", f"-i{deck.resolve()}", f"-o{out_dir.resolve()}"],
+    ]
+    logs = []
+    found = None
+    cmd = attempts[0]
+    for cmd in attempts:
+        r = run_cmd(cmd, timeout=300)
+        logs.append((r["stdout"] + r["stderr"]).strip()[:800])
+        if pdf.exists():
+            found = pdf
+            break
+        for cand in sorted(out_dir.glob("*.pdf")):
             found = cand
             break
-    return {"backend": "wps", "cmd": cmd, "ok": bool(found),
-            "pdf": str(found) if found else None,
-            "log": (r["stdout"] + r["stderr"]).strip()[:2000],
-            **({"error": "kwpsconvert 执行完但没有生成 PDF"} if not found else {})}
+        if found:
+            break
+    result = {"backend": "wps", "cmd": cmd, "ok": bool(found),
+              "pdf": str(found) if found else None,
+              "log": " | ".join(logs)[:2000],
+              "pngs": []}
+    if not found:
+        result["error"] = "kwpsconvert 执行完但没有生成 PDF"
+        return result
+
+    # PDF 有了，再导出 PNG 预览（失败不影响 PDF 结论，如实记录）
+    png_dir = out_dir / "render"
+    # 先清空：ppt2photo 会把图片放进 <out>/<deck 名>/ 子目录，
+    # 重跑时不清会不断累积（7 -> 14 -> 21），导致结果不稳定。
+    if png_dir.exists():
+        shutil.rmtree(png_dir, ignore_errors=True)
+    png_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        r2 = run_cmd([conv, "ppt2photo", str(deck.resolve()),
+                      "--output", str(png_dir.resolve()),
+                      "--suffix", "png", "--dpi", "110"], timeout=300)
+        result["png_log"] = (r2["stdout"] + r2["stderr"]).strip()[:800]
+    except Exception as exc:  # noqa: BLE001
+        result["png_log"] = f"ppt2photo failed: {exc}"
+    pngs = sorted(p for p in png_dir.rglob("*.png"))
+    if not pngs:
+        for cmd2 in ([conv, "ppt2photo", f"-i{deck.resolve()}", f"-o{png_dir.resolve()}"],
+                     [conv, "ppt2photo", str(deck.resolve()), str(png_dir.resolve())]):
+            try:
+                run_cmd(cmd2, timeout=300)
+            except Exception:  # noqa: BLE001
+                pass
+            pngs = sorted(p for p in png_dir.rglob("*.png"))
+            if pngs:
+                break
+    normalised: list[str] = []
+    for i, p in enumerate(sorted(pngs), 1):
+        target = png_dir / f"slide-{i:02d}.png"
+        try:
+            if p.resolve() != target.resolve():
+                shutil.copyfile(p, target)
+            normalised.append(str(target))
+        except OSError:
+            normalised.append(str(p))
+    result["pngs"] = normalised
+    if not normalised:
+        result["png_note"] = "PDF 已生成，但未导出 PNG 预览"
+    return result
 
 
 def pdf_page_count(pdf: Path) -> int | None:

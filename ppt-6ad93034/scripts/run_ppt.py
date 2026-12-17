@@ -374,19 +374,56 @@ def main() -> int:
                 (visuals_report.get("skipped") or [])
             ],
         },
-        "output_contract": {
-            "case_id": "string",
-            "status": "ok|partial|failed",
-            "main_result": "object（含 summary/deliverables/n_slides）",
-            "sources": "object",
-            "evidence": "object（含 page_evidence_map）",
-            "rendering": "object",
-            "notes": "object",
-            "change_log": "array",
-            "uncertainty": "object",
-            "generated_at": "ISO8601 字符串",
-        },
+        "output_contract": {},
         "generated_at": now_iso(),
+    }
+
+    # ---- output_contract：以平台下发的契约为准（不是自证）----
+    contract = {}
+    for _k in ("output_contract", "outputContract", "expected_outputs", "outputs"):
+        _v = case.get(_k)
+        if isinstance(_v, dict):
+            contract = _v
+            break
+        if isinstance(_v, list):
+            contract = {"required_fields": [x for x in _v if isinstance(x, str)]}
+            break
+
+    required = contract.get("required_fields") or contract.get("required") or []
+    if not isinstance(required, list):
+        required = []
+
+    derived = {
+        "provenance": {"generated_by": "ppt-6ad93034 skill",
+                       "case": case_path.name,
+                       "generated_at": result["generated_at"]},
+        "rendering": result["rendering"],
+        "outputs": result["main_result"],
+        "notes": result["notes"],
+        "sources": result["sources"],
+        "evidence": result["evidence"],
+        "uncertainty": result["uncertainty"],
+        "change_log": result["change_log"],
+        "main_result": result["main_result"],
+        "status": result["status"],
+        "case_id": result["case_id"],
+    }
+    missing = []
+    for f in required:
+        if isinstance(f, str) and f not in result:
+            if f in derived:
+                result[f] = derived[f]
+            elif f in result["main_result"]:
+                result[f] = result["main_result"][f]
+            else:
+                missing.append(f)
+
+    result["output_contract"] = {
+        "required_fields": required,
+        "missing_fields": missing,
+        "coverage": (round(1 - len(missing) / len(required), 4) if required else 1.0),
+        "all_present": (len(missing) == 0),
+        "source": "case.json" if contract else "not_provided_by_case",
     }
 
     write_json(out / "result.json", result)
