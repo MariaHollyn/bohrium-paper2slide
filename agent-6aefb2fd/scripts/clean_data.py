@@ -67,19 +67,45 @@ UNIT_ALIASES = {
     "%": ("%", 1.0), "percent": ("%", 1.0),
 }
 
+# 单位换算必须按 **倍率** 做，不能按物理量分组名做。
+# MPa / kPa / psi 的物理量分组都是 Pa，但相对基准（Pa）的倍率分别是
+# 1e6 / 1e3 / 6894.757；若拿组名当单位标识比较，三者会被当成同一种单位，
+# 换算就会被整列跳过，留下 470 倍量纲差的值，均值/中位数/IQR 全部失真。
+# 因此下面用「书写形式」计数、用倍率相除换算、用分组判定是否同物理量。
+
+# 书写形式的展示名（仅用于日志可读性，不参与换算）
+UNIT_PRETTY = {
+    "pa": "Pa", "kpa": "kPa", "mpa": "MPa", "gpa": "GPa", "psi": "psi", "ksi": "ksi", "bar": "bar",
+    "nm": "nm", "um": "μm", "μm": "μm", "mm": "mm", "cm": "cm", "m": "m", "km": "km", "in": "in",
+    "ug": "μg", "μg": "μg", "mg": "mg", "g": "g", "kg": "kg", "t": "t", "lb": "lb",
+    "ms": "ms", "s": "s", "sec": "sec", "min": "min", "h": "h", "hr": "hr", "day": "day",
+    "ul": "μL", "μl": "μL", "ml": "mL", "l": "L",
+    "mg/l": "mg/L", "g/l": "g/L", "ug/ml": "μg/mL", "mol/l": "mol/L",
+    "mmol/l": "mmol/L", "umol/l": "μmol/L",
+    "kg/m3": "kg/m^3", "kg/m^3": "kg/m^3", "g/cm3": "g/cm^3", "g/cm^3": "g/cm^3",
+    "n/mm2": "N/mm^2", "n/mm^2": "N/mm^2", "°c": "°C", "degc": "°C", "c": "°C",
+    "k": "K", "kelvin": "K", "%": "%", "percent": "%",
+}
+
 # 混杂单位识别：形如 "35.5 MPa" / "35,5MPa" / "3.2e4 psi"
 VALUE_UNIT_RE = re.compile(
     r"^\s*([+-]?\d+(?:[.,]\d+)?(?:[eE][+-]?\d+)?)\s*([A-Za-z%°μµ/^0-9\.\-]{0,12})\s*$")
 
 
-def _normalize_unit(u: str) -> tuple[str, float]:
+def _resolve_unit(u: str) -> tuple[str, float, str]:
+    """把单位书写形式解析为 (物理量分组, 相对基准的倍率, 展示名)。
+
+    分组相同即可换算；倍率用于 `值 × 源倍率 / 目标倍率`。
+    未识别的单位返回 ("", 1.0, "")——不猜测、不硬换。
+    """
     key = (u or "").strip().lower().replace(" ", "")
-    if key in UNIT_ALIASES:
-        return UNIT_ALIASES[key]
-    for alias, (canon, factor) in UNIT_FACTORS.items():
-        if key == alias.replace(" ", ""):
-            return canon, factor
-    return "", 1.0
+    if not key:
+        return "", 1.0, ""
+    spec = UNIT_FACTORS.get(key) or UNIT_ALIASES.get(key)
+    if not spec:
+        return "", 1.0, ""
+    group, factor = spec
+    return group, float(factor), UNIT_PRETTY.get(key, key)
 
 
 def _parse_value_with_unit(text) -> tuple[float | None, str]:
@@ -124,13 +150,41 @@ def _dist_summary(values: list[float]) -> dict:
     }
 
 
-def coerce_types(df, policy: dict, log: list) -> tuple[object, list]:
+def _expected_unit(column: str, data_dictionary: dict | None) -> tuple[str, float, str]:
+    """从数据字典取该列声明的目标单位 → (分组, 倍率, 展示名)。取不到返回空三元组。"""
+    if not isinstance(data_dictionary, dict):
+        return "", 1.0, ""
+    meta = data_dictionary.get(column)
+    if not isinstance(meta, dict):
+        # 大小写/下划线不敏感兜底匹配
+        key = str(column).lower().replace("_", "")
+        for k, v in data_dictionary.items():
+            if isinstance(v, dict) and str(k).lower().replace("_", "") == key:
+                meta = v
+                break
+    if not isinstance(meta, dict):
+        return "", 1.0, ""
+    raw = ""
+    for field in ("unit", "units", "uom"):
+        v = meta.get(field)
+        if isinstance(v, str) and v.strip():
+            raw = v.strip()
+            break
+    if not raw:
+        return "", 1.0, ""
+    return _resolve_unit(raw)
+
+
+def coerce_types(df, policy: dict, log: list, data_dictionary: dict | None = None) -> tuple[object, list]:
     """类型强转 + 单位归一（一次扫描完成，保证单位信息不被提前丢失）。
 
     对每个"看起来是数值"的 object 列：
       1. 逐值剥离单位后缀并解析数值；
-      2. 统计出现的单位；若同一列出现 ≥2 种可换算单位，统一换算到频次最高的基准单位；
-      3. 无法判定基准单位时，记录警告并只剥离单位、不做换算；
+      2. 按**书写形式**统计出现的单位（mpa / kpa / psi 各算一种），换算时按**倍率**相除，
+         绝不按物理量分组名比较——MPa 与 kPa 的物理量分组都是 Pa，但倍率差 1000 倍；
+         目标单位优先取数据字典（case.json 的 data_dictionary.<col>.unit）声明，
+         其次取出现频次最高的书写形式。字典声明才是"这一列本应是什么单位"的权威来源；
+      3. 不同物理量的值（如应力列里混入长度单位）绝不硬换：保留原值并逐条告警；
       4. 无法解析的非空值计为失败并置缺失（绝不静默丢弃）。
     """
     import pandas as pd
@@ -151,6 +205,9 @@ def coerce_types(df, policy: dict, log: list) -> tuple[object, list]:
             continue
         raw_pairs = []
         failed = 0
+        unitless = 0
+        # 按“书写形式”计数（mpa / kpa / psi 各算一种），不能按物理量分组计数，
+        # 否则 MPa+kPa 会被看成“只有一种单位”而跳过换算。
         units_seen: dict[str, int] = {}
         for v in s.tolist():
             if v is None or (isinstance(v, float) and v != v) or str(v).strip() == "":
@@ -165,39 +222,67 @@ def coerce_types(df, policy: dict, log: list) -> tuple[object, list]:
                 raw_pairs.append((None, ""))
                 continue
             if unit:
-                canon, _factor = _normalize_unit(unit)
-                key = canon or unit.lower()
+                key = unit.strip().lower().replace(" ", "")
                 units_seen[key] = units_seen.get(key, 0) + 1
+            else:
+                unitless += 1
             raw_pairs.append((val, unit))
 
-        base, base_factor, unit_action = "", 1.0, "single_or_none"
-        if do_units and len(units_seen) >= 2:
-            base = max(units_seen, key=units_seen.get)
-            for canon, factor in list(UNIT_FACTORS.values()) + list(UNIT_ALIASES.values()):
-                if canon == base:
-                    base_factor = factor
-                    break
-            if base_factor:
-                unit_action = "converted_to:%s" % base
-            else:
-                unit_action = "mixed_no_factor"
-                warnings.append("列 %r 出现多种单位 %s，但基准单位 %r 无换算系数，仅剥离单位未换算。"
-                                % (c, units_seen, base))
-        elif len(units_seen) >= 2:
+        # 目标单位：优先数据字典声明，其次取出现频次最高的书写形式。
+        exp_group, exp_factor, exp_display = _expected_unit(str(c), data_dictionary)
+        # 每种书写形式各自的分组与倍率（换算按倍率相除，不按分组名比较）
+        form_meta: dict[str, tuple[str, float, str, int]] = {}
+        for form, cnt in units_seen.items():
+            grp, fac, disp = _resolve_unit(form)
+            form_meta[form] = (grp, fac, disp or form, cnt)
+
+        target_form, target_group, target_factor, target_display = "", "", 1.0, ""
+        if exp_group:
+            target_form, target_group, target_factor = "dictionary", exp_group, exp_factor
+            target_display = exp_display
+        elif form_meta:
+            best = max(form_meta.items(), key=lambda kv: kv[1][3])
+            target_form = best[0]
+            target_group, target_factor, target_display = best[1][0], best[1][1], best[1][2]
+
+        # 判断是否需要换算：
+        #   a) 同列存在 ≥2 种书写形式（MPa 与 kPa 都归 Pa 分组，但倍率不同 → 必须换算）；
+        #   b) 同列既有裸值又有带单位值，而带单位值不等于目标单位（裸值按目标单位解读）。
+        forms_with_value = [f for f, m in form_meta.items() if m[3] > 0]
+        need_convert = False
+        if do_units and len(forms_with_value) >= 2:
+            need_convert = True
+        elif do_units and len(forms_with_value) == 1 and unitless and target_factor:
+            only_form = forms_with_value[0]
+            only_grp, only_fac, only_disp, _ = form_meta[only_form]
+            if only_grp != target_group or abs(only_fac - target_factor) > 1e-12:
+                need_convert = True
+                warnings.append(
+                    "列 %r 同时存在无单位裸值（%d 个，按目标单位 %r 解读）与 %r 单位值（%d 个），"
+                    "已按目标单位统一换算。" % (c, unitless, target_display, only_disp, form_meta[only_form][3]))
+        unit_action = "single_or_none"
+        if need_convert:
+            unit_action = "converted_to:%s" % target_display
+        elif len(forms_with_value) >= 2:
             unit_action = "mixed_but_disabled"
             warnings.append("列 %r 存在多种单位 %s，但 unit_normalize 策略关闭，未换算。" % (c, units_seen))
 
-        parsed, converted = [], 0
+        parsed, converted, kept_uncomparable = [], 0, 0
         for val, unit in raw_pairs:
             if val is None:
                 parsed.append(None)
                 continue
-            if unit_action.startswith("converted_to") and unit:
-                canon, factor = _normalize_unit(unit)
-                if canon == base and factor:
-                    parsed.append(val * factor / base_factor)
+            if need_convert and unit:
+                grp, fac, disp = _resolve_unit(unit)
+                if grp and grp == target_group and fac:
+                    parsed.append(val * fac / target_factor)
                     converted += 1
                     continue
+                if grp and target_group and grp != target_group:
+                    # 不同物理量：绝不硬换，保留原值并逐条告警（不静默）
+                    kept_uncomparable += 1
+                    warnings.append("列 %r 的值 %r 单位 %r 与目标单位 %r 不是同一物理量，未换算。"
+                                    % (c, val, disp or unit, target_display))
             parsed.append(val)
         new_s = pd.Series(parsed, index=df.index, dtype="float64")
         before_nulls = int(s.isna().sum())
@@ -208,12 +293,17 @@ def coerce_types(df, policy: dict, log: list) -> tuple[object, list]:
             "step": "type_coerce_and_unit",
             "column": str(c),
             "rule": ("解析为数值（剥离单位后缀）" +
-                     ("；同列多单位换算到基准 %r" % base if unit_action.startswith("converted_to") else "")),
+                     ("；同列多单位按倍率换算到 %r" % target_display if need_convert else "")),
             "reason": "推断类型=%s，但 pandas dtype=%s" % (typ["type"], s.dtype),
             "affected_rows": int(s.notna().sum()),
             "affected_values": int(new_s.notna().sum()),
             "unit_converted_values": int(converted),
             "unit_action": unit_action,
+            "target_unit": target_display or None,
+            "target_unit_source": target_form or None,
+            "expected_unit_from_dictionary": exp_display or None,
+            "unitless_values": int(unitless),
+            "uncomparable_values": int(kept_uncomparable),
             "units_seen": units_seen,
             "failed_values": failed,
             "nulls_before": before_nulls,
@@ -486,7 +576,7 @@ def apply_policy_from_case(spec: dict) -> tuple[dict, list]:
     return policy, notes
 
 
-def clean(df, profile: dict, policy: dict) -> tuple[object, dict]:
+def clean(df, profile: dict, policy: dict, data_dictionary: dict | None = None) -> tuple[object, dict]:
     """执行完整清洗链，返回 (cleaned_df, report)。"""
     import pandas as pd
 
@@ -495,6 +585,25 @@ def clean(df, profile: dict, policy: dict) -> tuple[object, dict]:
     steps = []
     rows0, cols0 = int(df.shape[0]), int(df.shape[1])
     missing0 = int(df.isna().sum().sum())
+
+    # step 0: 空白字符串 → 缺失
+    # 导入阶段为了保留"N/A"/"—"/"约 41" 这类原始写法，故意关闭了 pandas 的自动 NA
+    # 识别（keep_default_na=False），于是真正的空单元格会以 "" 进入清洗链。
+    # 若不先归一，df.isna() 看不到它们：尾部整行空白不会被删，随后还会被中位数
+    # 填补成一条全假记录，凭空生成一个 1 行的空分组，污染所有描述统计与组间检验。
+    blank_mask = df.apply(
+        lambda s: s.map(lambda v: isinstance(v, str) and v.strip() == ""))
+    n_blank = int(blank_mask.to_numpy().sum())
+    if n_blank:
+        df = df.mask(blank_mask)
+        log.append({"step": "blank_to_missing",
+                    "rule": "空白单元格（含纯空格）视为缺失",
+                    "reason": "导入阶段保留原始文本，空字符串不是有效观测；不归一会污染后续缺失与统计",
+                    "affected_rows": int(blank_mask.any(axis=1).sum()),
+                    "affected_values": n_blank,
+                    "nulls_before": missing0, "nulls_after": int(df.isna().sum().sum())})
+        steps.append({"name": "blank_to_missing", "rows": int(df.shape[0]),
+                      "cols": int(df.shape[1]), "blank_cells": n_blank})
 
     # step 1: 剔除全空列 / 全空行（先做，避免后续统计被无效维度污染）
     empty_cols = [c for c in df.columns if df[c].isna().all()]
@@ -519,7 +628,7 @@ def clean(df, profile: dict, policy: dict) -> tuple[object, dict]:
     steps.append({"name": "drop_empty", "rows": int(df.shape[0]), "cols": int(df.shape[1])})
 
     # step 2: 类型强转 + 单位归一（一次扫描完成，先转数值，缺失处理才能用中位数）
-    df, w = coerce_types(df, policy, log)
+    df, w = coerce_types(df, policy, log, data_dictionary)
     warnings.extend(w)
     steps.append({"name": "coerce_and_units", "rows": int(df.shape[0]), "cols": int(df.shape[1])})
 
@@ -581,6 +690,8 @@ def run(load_payload: dict, frames: dict, out_dir: str, work_dir: str = "") -> d
     policy, pnotes = apply_policy_from_case({"raw": load_payload.get("raw_case", {})})
     result["notes"].extend(pnotes)
     result["policy"] = policy
+    raw_case = load_payload.get("raw_case") or {}
+    data_dictionary = raw_case.get("data_dictionary") if isinstance(raw_case, dict) else None
 
     # 读取画像（若上游已生成）
     prof_path = os.path.join(work, "02_profile.json")
@@ -589,7 +700,7 @@ def run(load_payload: dict, frames: dict, out_dir: str, work_dir: str = "") -> d
         profile, _ = common.read_json(prof_path)
         profile = profile or {}
     try:
-        cleaned, report = clean(df.copy(), profile, policy)
+        cleaned, report = clean(df.copy(), profile, policy, data_dictionary)
     except Exception as exc:  # noqa: BLE001
         result["status"] = "failed"
         result["uncertainty"].append("清洗过程异常：%s（原始表未改动，保留在 01_load.json 记录的源文件中）" % exc)
@@ -635,7 +746,10 @@ def main(argv=None) -> int:
     rep = res["report"]
     print(json.dumps(common.summarize_exit("clean", rep["status"], {
         "rows_before": rep.get("rows_before"), "rows_after": rep.get("rows_after"),
-        "cleaning_steps": len(rep.get("cleaning_log", [])),
+        # 原来这里叫 cleaning_steps 但数的是日志条数(11)，与"6 条操作"混淆；
+        # 分开报，名字与含义一致。
+        "n_operations": len(rep.get("steps") or []),
+        "n_log_entries": len(rep.get("cleaning_log", [])),
         "cleaned_path": rep.get("cleaned_path"),
     }), ensure_ascii=False))
     return 0 if rep["status"] == "ok" else 1

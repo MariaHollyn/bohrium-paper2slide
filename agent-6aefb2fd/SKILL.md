@@ -100,7 +100,7 @@ description: Orchestrate a complete scientific data analysis from raw table to r
 | `statistics.json` | 描述统计 + 推断统计 + 方法说明 | 与 report 数字同源 |
 | `schema_profile.json` | 字段画像（类型、缺失率、唯一值、量纲、异常候选） | 覆盖全部字段 |
 | `cleaning_log.json` | 逐操作清洗日志 | 每条含 原值→新值→依据 |
-| `figure_assets.json` | 图表规格 + 文件清单（无 matplotlib 时为规格替代） | 每张图可复算 |
+| `figure_assets.json` | 图表规格 + 文件清单；matplotlib 可用时产出真 PNG，缺失时为规格 JSON 替代 | 每张图可复算 |
 | `report.md` | 人读报告 | 所有数字可复算 |
 
 ## 核心流程（六阶段）
@@ -172,7 +172,7 @@ description: Orchestrate a complete scientific data analysis from raw table to r
 
 **轴完整性检查**：柱状图 y 轴不从 0 开始 → 报警；误差棒必须有明确定义（SD/SEM/CI 不混）。
 
-**无 matplotlib 时**：输出图表规格 JSON（图型、字段、聚合方式、轴范围）+ 数据表，status 降级为 `degraded` 并记录，可在有绘图库的环境重绘。
+**当 matplotlib 可用时**：输出真 PNG（散点含 OLS 拟合线 + Pearson r）；缺失时才输出图表规格 JSON（图型、字段、聚合方式、轴范围）+ 数据表，status 降级为 `degraded` 并记录，可在有绘图库的环境重绘。
 
 - 产物：`<work>/05_figures.json` + 图片（若可用）
 
@@ -217,8 +217,8 @@ description: Orchestrate a complete scientific data analysis from raw table to r
 | 表为空（0 行） | status=failed（无法分析） | `uncertainty` |
 | 某列全缺失 | 保留该列，`n_valid=0`，跳过其统计 | `uncertainty` |
 | 无数据字典 | 走推断模式，推断依据写入 profile | `notes` |
-| 无 matplotlib | 图表降级为规格 + 数据表；status=partial | `uncertainty` + `rendering` |
-| 无 scipy | 统计用 `stats_compat.py` 纯 Python 替代 | `uncertainty` |
+| 无 matplotlib | 图表降级为规格 + 数据表；**本机已验证 matplotlib 3.10.7 可用（实出 10 张真 PNG）** | `uncertainty` + `rendering` |
+| 无 scipy | 统计用 `stats_compat.py` 纯 Python 替代；**本机已验证 scipy 1.18.1 可用（走 scipy 后端）** | `uncertainty` |
 | 某阶段超时 | 该阶段标记 degraded，后续可独立阶段继续 | `stages[].status` |
 | 某阶段抛异常 | 同上，记录 traceback 末行 | `stages[].detail` |
 | output 目录不可写 | status=failed + action_required | `result.json` |
@@ -248,8 +248,8 @@ description: Orchestrate a complete scientific data analysis from raw table to r
 | pandas | ≥1.5（验证于 3.0.1） | 是 | 表格处理 |
 | numpy | ≥1.23（验证于 2.3.5） | 是 | 数值计算 |
 | openpyxl | ≥3.0（验证于 3.1.5） | 是 | Excel 读写 |
-| matplotlib | ≥3.5 | **否** | 绘图；缺失时降级为图表规格 |
-| scipy | ≥1.9 | **否** | 精确统计检验；缺失时用 `stats_compat.py` 替代 |
+| matplotlib | ≥3.5（验证于 3.10.7） | **否** | 绘图；本机验证实出 10 张真 PNG，缺失时降级为图表规格 |
+| scipy | ≥1.9（验证于 1.18.1） | **否** | 精确统计检验；本机验证走 scipy 后端，缺失时用 `stats_compat.py` 替代 |
 
 `scripts/stats_compat.py`（621 行）提供无 scipy 时的完整等价实现：t/F/卡方分布、Shapiro-Wilk、Levene、Welch t、Mann-Whitney、ANOVA、Kruskal-Wallis、Pearson/Spearman、Cohen's d、bootstrap CI、Holm/Bonferroni 校正。
 
@@ -269,7 +269,7 @@ description: Orchestrate a complete scientific data analysis from raw table to r
 
 **已知限制**：
 - 无 scipy 时统计检验精度略降（已用 `stats_compat.py` 尽量逼近）
-- 无 matplotlib 时不产图（只产规格与数据）
+- 无 matplotlib 时降级为图表规格 + 数据表；本机 matplotlib 可用，实出 10 图
 - 无字典时字段角色推断可能出错
 - 多表 join 目前只支持纵向合并，不支持复杂键对齐
 - 单因素设计为主，多因素交互不支持

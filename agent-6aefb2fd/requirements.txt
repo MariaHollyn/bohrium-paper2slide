@@ -1,9 +1,16 @@
 # Multistep data analysis skill - runtime dependencies
-# Python 3.10+
+# Python 3.10+ (verified on 3.12.14)
 numpy>=1.23
 pandas>=1.5
 openpyxl>=3.0
-# Optional: matplotlib enables figure rendering; skill degrades to figure specs when absent.
+# Optional but recommended: matplotlib enables actual PNG rendering.
+# Verified on matplotlib 3.10.7: the pipeline produces 10 real PNGs (histograms,
+# boxplots, group bars, and scatter with OLS fit line + Pearson r). Without
+# matplotlib the skill still runs end-to-end and degrades to reproducible
+# figure spec JSON (recorded in figure_assets.json / uncertainty).
 # matplotlib>=3.5
-# Optional: scipy accelerates exact tests; skill falls back to stats_compat.py when absent.
+# Optional but recommended: scipy provides the exact reference implementation
+# (Shapiro-Wilk / Levene / t / ANOVA / Kruskal-Wallis / pearsonr).
+# Verified on scipy 1.18.1; without it the skill falls back to stats_compat.py
+# (pure-Python equivalents) and records that in uncertainty / method_notes.
 # scipy>=1.9

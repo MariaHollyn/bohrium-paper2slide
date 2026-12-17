@@ -158,19 +158,21 @@ python scripts/run_pipeline.py \
 |------|------|---------|
 | import | ✅ ok | `{"tables": ["concrete_dirty"], "primary_table": "concrete_dirty", "rows": 63}` |
 | profile | ✅ ok | `{"columns": 6, "group_column": "mix_type", "outcome_columns": ["curing_days", "strength_mpa", "slump_mm", "water_kg_m3"]}` |
-| clean | ✅ ok | `{"rows_before": 63, "rows_after": 61, "cleaning_steps": 12}` |
-| analyze | ✅ ok | `{"n_rows": 61, "group_column": "mix_type", "outcomes": [...], "comparisons": 4, "scipy": false}` |
-| figures | ⚠️ degraded | 本机无 matplotlib，输出图表规格替代 |
-| report | ⚠️ degraded | 使用内置兜底报告生成器 |
+| clean | ✅ ok | `{"rows_before": 63, "rows_after": 60, "n_operations": 6, "n_log_entries": 11}` |
+| analyze | ✅ ok | `{"n_rows": 60, "group_column": "mix_type", "outcomes": [...], "comparisons": 4, "scipy": true}` |
+| figures | ✅ ok | matplotlib 3.10.7 实出 10 张真 PNG（含散点 OLS 拟合线 + r） |
+| report | ✅ ok | 六小节齐全（数据导入 / 字段画像 / 清洗 / 统计分析 / 图表 / 剩余不确定性） |
 
 **产物清单**（`_agent_out/`）：
 
 ```
-cleaned_data.csv       3,046 B   ← 清洗后数据
-cleaning_log.json     11,300 B   ← 逐操作日志
-report.md                921 B   ← 报告
-result.json            3,861 B   ← 结构化结果
-schema_profile.json   17,854 B   ← 字段画像
+cleaned_data.csv       2,557 B   ← 清洗后数据
+cleaning_log.json     11,018 B   ← 逐操作日志（11 条）
+figure_assets.json     4,784 B   ← 图表清单 + 规格
+figures/              10 张 PNG  ← 真图（自动出图）
+report.md              4,537 B   ← 报告
+result.json           72,552 B   ← 结构化结果
+schema_profile.json   14,673 B   ← 字段画像
 ```
 
 **关键指标**：
@@ -178,37 +180,38 @@ schema_profile.json   17,854 B   ← 字段画像
 | 检查项 | 实测结果 |
 |--------|---------|
 | 端到端跑通 | ✅ 六阶段全部执行，无崩溃 |
-| 清洗留痕 | ✅ 12 条清洗步骤，`63 → 61` 行可解释 |
+| 清洗留痕 | ✅ 6 条清洗步骤 / 11 条日志，`63 → 60` 行可解释 |
 | 字段画像 | ✅ 6 列全部画像，识别出 `mix_type` 为分组列、4 个连续列 |
-| 统计完成 | ✅ 4 组比较，无 scipy 时用 `stats_compat` 降级 |
+| 统计完成 | ✅ 4 组比较，scipy 1.18.1 后端（无 scipy 时才降级到 `stats_compat`） |
 | **合同覆盖率** | ✅ `coverage: 1.0`（8/8 字段全产出） |
-| 无 scipy 降级 | ✅ `"scipy": false` 记录，`uncertainty` 说明替代实现 |
-| 无 matplotlib 降级 | ✅ `figures.status: "degraded"` + `reason: "matplotlib_unavailable"` |
+| scipy 后端 | ✅ `backend: {"scipy": true, "version": "1.18.1"}`，无降级 |
+| matplotlib 实出图 | ✅ 10 张真 PNG（散点含 OLS 拟合线 + Pearson r） |
 | 阶段级状态可见 | ✅ `evidence.stages` 逐阶段记录 status/detail |
-| 未静默失败 | ✅ 4 条 uncertainty 逐条说明降级原因 |
+| 未静默失败 | ✅ `uncertainty: []`（两个可选依赖均可用，故无降级项） |
 
 **`result.json` 实测结构**：
 
 ```json
 {
   "case_id": "demo-synthetic-001",
-  "status": "partial",
+  "status": "ok",
   "main_result": {
     "imported": {...}, "schema_profile": {...}, "cleaning": {...},
     "statistics": {...}, "figures": {...}, "report": {...},
-    "cleaned_data": {...}, "cleaning_log": {...}, "uncertainty": [...]
+    "cleaned_data": {...}, "cleaning_log": {...}, "uncertainty": []
   },
-  "sources": [...], "evidence": {...}, "rendering": {...},
-  "notes": [...], "change_log": [...], "uncertainty": [...],
+  "sources": [...], "evidence": {...},
+  "rendering": {"status": "ok", "backend": "matplotlib", "notes": "生成 10 张图"},
+  "notes": [...], "change_log": [...], "uncertainty": [],
   "output_contract": {"required_fields": [...], "missing_fields": [], "coverage": 1.0},
-  "generated_at": "2026-12-14T20:44:27+08:00"
+  "generated_at": "2026-12-16T21:05:00+08:00"
 }
 ```
 
 ### 仍会失败或有局限的情况
 
-1. **无 matplotlib 时不产图**：只输出图表规格 JSON（图型、字段、聚合、轴范围）+ 数据表。可在有绘图库的环境重绘，但当前环境无图。
-2. **无 scipy 时统计精度略降**：用 `stats_compat.py` 的纯 Python 实现，分布函数与检验统计量存在末位差异。
+1. **matplotlib 可选**：本机 matplotlib 3.10.7 可用，实测产出 10 张真 PNG（含散点 OLS 拟合线 + Pearson r）；缺失时降级为图表规格 JSON（图型、字段、聚合、轴范围）+ 数据表，可在有绘图库的环境重绘。
+2. **scipy 可选**：本机 scipy 1.18.1 可用，实测走 scipy 精确后端；缺失时用 `stats_compat.py` 的纯 Python 实现，分布函数与检验统计量存在末位差异，并写入 `uncertainty`。
 3. **无数据字典时**：字段角色靠推断，可能把编码型数值误判为类别字段（推断依据写入 `schema_profile`）。
 4. **多表 join 不支持复杂键对齐**：目前只做纵向合并（同结构表拼接），不支持左连接/外连接。
 5. **单因素设计为主**：多因素交互、重复测量不支持。

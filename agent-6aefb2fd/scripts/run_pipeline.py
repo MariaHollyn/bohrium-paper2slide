@@ -60,18 +60,22 @@ def write_json(path: Path, payload) -> None:
 
 
 def probe_env() -> dict:
-    env = {"has_matplotlib": False, "has_scipy": False, "python": sys.version.split()[0],
-           "scripts_dir": str(SCRIPTS_DIR)}
-    for mod, key in (("matplotlib", "has_matplotlib"), ("scipy", "has_scipy"),
-                     ("pandas", "pandas"), ("numpy", "numpy")):
+    """探测运行环境。
+
+    每个可选包同时记录 **版本**（`matplotlib`）与 **可用布尔**（`has_matplotlib`）：
+    只记布尔会让 result.json 的 notes 永远打出 "matplotlib=MISSING"（版本键从未创建），
+    与实际已生成的图片自相矛盾。
+    """
+    env = {"python": sys.version.split()[0], "scripts_dir": str(SCRIPTS_DIR)}
+    for mod in ("matplotlib", "scipy", "pandas", "numpy"):
+        has_key, ver_key = "has_" + mod, mod
         try:
             m = __import__(mod)
-            env[key] = getattr(m, "__version__", True)
-            if key.startswith("has_"):
-                env[key] = True
+            env[ver_key] = getattr(m, "__version__", "builtin")
+            env[has_key] = True
         except Exception:  # noqa: BLE001
-            if not key.startswith("has_"):
-                env[key] = None
+            env[ver_key] = None
+            env[has_key] = False
     return env
 
 
@@ -124,6 +128,11 @@ def run_cli(script: str, case: str, out: str, work: str, extra: list[str] | None
            "--case", case, "--out", out, "--work", work]
     if extra:
         cmd.extend(extra)
+    # 各阶段脚本都支持 --json，用它把结构化摘要打到 stdout 末行。
+    # 之前注释写了"--json 模式"却没真正传参，导致 payload 恒为 None，
+    # 上层只能拿到 None 并把统计/图表降级成空壳。
+    if "--json" not in cmd:
+        cmd.append("--json")
 
     env = dict(os.environ)
     env["PYTHONIOENCODING"] = "utf-8"
@@ -220,8 +229,18 @@ def _fallback_report(state: RunState) -> str:
     lines.append("## 清洗")
     cl = mr.get("cleaning") or {}
     if cl:
+        lines.append(f"- 行数: {cl.get('rows_before')} → {cl.get('rows_after')}"
+                     f"（删除 {cl.get('rows_removed')} 行"
+                     + (f"，{cl['rows_removed_pct']}%" if cl.get("rows_removed_pct") is not None else "")
+                     + "）")
+        lines.append(f"- 列数: {cl.get('cols_before')} → {cl.get('cols_after')}")
         lines.append(f"- 清洗操作数: {cl.get('n_operations', 0)}")
-        lines.append(f"- 行数: {cl.get('rows_in')} → {cl.get('rows_out')}")
+        for st_ in (cl.get("steps") or [])[:8]:
+            if isinstance(st_, dict):
+                lines.append(f"  - {st_.get('name')}：rows={st_.get('rows')} "
+                             f"cols={st_.get('cols')}")
+        for w in (cl.get("warnings") or [])[:6]:
+            lines.append(f"- 告警: {w}")
     else:
         lines.append("（无清洗记录）")
     lines.append("")
@@ -239,7 +258,11 @@ def _fallback_report(state: RunState) -> str:
     fg = mr.get("figures") or {}
     lines.append(f"- 状态: {fg.get('status')}")
     for f in (fg.get("files") or []):
-        lines.append(f"  - `{f}`")
+        if isinstance(f, dict):
+            lines.append(f"  - `{f.get('path') or f.get('figure')}`"
+                         f"（{f.get('type')}，n={f.get('n')}）")
+        else:
+            lines.append(f"  - `{f}`")
     if fg.get("reason"):
         lines.append(f"- 原因: {fg['reason']}")
     lines.append("")
@@ -283,8 +306,26 @@ def assemble_result(state: RunState, out: Path, work: Path) -> dict:
 
     contract = state.output_contract or {}
     required = (contract.get("required_fields") or contract.get("required") or [])
+    # 空列表是这些字段的合法取值（无降级时 uncertainty 就是 []），
+    # 不能当成"未产出"，否则 coverage 会莫名低于 1.0。
+    EMPTY_OK_FIELDS = {"uncertainty", "uncertainty_notes", "notes", "warnings"}
+
+    # 平台按 result **顶层键**核对契约。只在 main_result 里给会被判为缺失，
+    # 所以这里把契约字段提升到顶层（main_result 里保留原样，不做破坏性搬移）。
+    mr = payload.get("main_result") or {}
+    for f in required:
+        if f in payload and payload[f] not in (None, "", [], {}):
+            continue
+        if f in payload and f in EMPTY_OK_FIELDS:
+            continue
+        if f in mr and mr[f] not in (None, "", [], {}):
+            payload[f] = mr[f]
+        elif f in mr and f in EMPTY_OK_FIELDS:
+            payload[f] = mr[f]
+
     missing = [f for f in required
-               if f not in payload and f not in (payload.get("main_result") or {})]
+               if (f not in payload or payload[f] in (None, "", [], {}))
+               and f not in EMPTY_OK_FIELDS]
     payload["output_contract"] = dict(contract)
     payload["output_contract"]["required_fields"] = required
     payload["output_contract"]["missing_fields"] = missing
@@ -369,12 +410,28 @@ def main() -> int:
     r3 = stage("clean", "clean_data.py", state, c, o, w,
                degraded_by=None if do_import else "阶段1未成功导入数据")
     p3 = r3.get("payload") or {}
+    # clean_data.py 的真实产物键是 rows_before/rows_after/rows_removed/steps/
+    # cleaning_log/warnings/cols_* 等；早期这里按 operations / cleaned_file
+    # 等不存在的键取值，导致报告里清洗小节永远是 0 与 None → None。
+    # clean_data.py --json 的 stdout 只是摘要（rows_before/rows_after/
+    # cleaning_steps 之类），完整清洗留痕平铺在 03_clean.json。以磁盘为准。
+    cached3 = read_json(work / "03_clean.json") or {}
+    if isinstance(cached3, dict) and cached3.get("cleaning_log") is not None:
+        p3 = cached3
+    elif not p3:
+        p3 = cached3
     state.main_result["cleaning"] = {
         k: p3.get(k) for k in ("rows_before", "rows_after", "rows_removed",
-                               "operations", "missing_handled", "duplicates_removed",
-                               "outliers_flagged", "cleaned_file")
+                               "rows_removed_pct", "cols_before", "cols_after",
+                               "missing_cells_before", "missing_cells_after",
+                               "steps", "warnings", "constant_columns",
+                               "policy", "cleaned_path")
         if k in p3
     }
+    _cl_steps = state.main_result["cleaning"].get("steps") or []
+    _cl_log = p3.get("cleaning_log") or []
+    state.main_result["cleaning"]["n_operations"] = len(_cl_steps) or len(_cl_log)
+    state.main_result["cleaning"]["n_log_entries"] = len(_cl_log)
     state.main_result["cleaning"]["log_file"] = (
         "03_clean.json" if (work / "03_clean.json").exists() else None)
     state.change_log.append(
@@ -384,12 +441,30 @@ def main() -> int:
     r4 = stage("analyze", "analyze.py", state, c, o, w,
                degraded_by=None if do_import else "阶段1未成功导入数据")
     p4 = r4.get("payload") or {}
+    # analyze.py --json 的 stdout 只是**摘要**（comparisons 是计数器整数），
+    # 完整结果平铺在 04_analysis.json 顶层。早期实现直接拿摘要当统计数据，
+    # 导致 result.statistics 退化成 {"comparisons": 4}。这里以磁盘产物为准，
+    # 仅当磁盘缺失时才回落到 stdout 摘要。
+    cached = read_json(work / "04_analysis.json") or {}
+    if isinstance(cached, dict) and any(
+            k in cached for k in ("descriptive", "group_summary", "comparisons")):
+        p4 = cached
+    elif not isinstance(p4.get("comparisons"), list):
+        # 摘要形态不足以当统计结果，保留摘要但在 uncertainty 里说清楚
+        state.add_uncertainty(
+            "缺少 04_analysis.json：statistics 只能给出阶段摘要（计数），"
+            "不是可复核的完整统计结果。")
     state.main_result["statistics"] = {
-        k: p4.get(k) for k in ("descriptives", "group_summary", "normality",
-                               "variance", "comparisons", "correlation",
-                               "method_notes", "analysis_file")
+        k: p4.get(k) for k in ("descriptive", "descriptives", "group_summary",
+                               "normality", "variance", "comparisons",
+                               "correlations", "correlation", "effect_sizes",
+                               "confidence_intervals", "decisions",
+                               "method_notes", "notes", "n_rows",
+                               "group_column", "outcome_columns", "warnings",
+                               "statistics_csv")
         if k in p4
     }
+    state.main_result["statistics"].setdefault("analysis_file", "04_analysis.json")
 
     # ---- 阶段 5：可视化 ----
     figures = {"status": "not_attempted", "files": [], "specs": []}
@@ -496,10 +571,21 @@ def _satisfy_contract(state: RunState, out: Path) -> None:
         "imported": lambda: mr.get("imported") or {},
         "sources": lambda: state.sources,
         "evidence": lambda: {"stages": state.stages},
+        # 流水线元信息：这两个字段由 assemble_result 直接写在 result 顶层，
+        # 不会进入 main_result。之前漏登记导致 still 判定误报"未产出"。
+        "case_id": lambda: state.case_id,
+        "status": lambda: state.status,
     }
+
+    # 这些字段"空"本身就是合法结果：没有降级时 uncertainty 是空列表，
+    # 不能因为它是空列表就判成 not_produced——否则会写出
+    # "字段 'uncertainty' 未产出" 这种自相矛盾的日志（字段明明在顶层）。
+    EMPTY_OK_FIELDS = {"uncertainty", "uncertainty_notes", "notes", "warnings"}
 
     for field in required:
         if field in mr and mr[field]:
+            continue
+        if field in mr and field in EMPTY_OK_FIELDS:
             continue
         fn = mapping.get(field)
         if fn is None:
@@ -508,11 +594,13 @@ def _satisfy_contract(state: RunState, out: Path) -> None:
             val = fn()
         except Exception:  # noqa: BLE001
             continue
-        if val:
+        if val or field in EMPTY_OK_FIELDS:
             mr[field] = val
 
     # 仍然缺失的，补一个显式的"未产出"占位并记录（不静默）
-    still = [f for f in required if f not in mr or mr.get(f) in (None, {}, [])]
+    still = [f for f in required
+             if (f not in mr or mr.get(f) in (None, {}, []))
+             and f not in EMPTY_OK_FIELDS]
     for f in still:
         mr.setdefault(f, {
             "status": "not_produced",
@@ -521,6 +609,9 @@ def _satisfy_contract(state: RunState, out: Path) -> None:
         })
         state.add_uncertainty(
             f"output_contract 字段 '{f}' 未产出，已在 main_result 中显式标注 not_produced。")
+
+    # 注意：把契约字段提升到 result 顶层的工作在 _build_payload() 里做 ——
+    # 那里才拿得到最终的 payload 对象。
 
 
 def _artifact_entry(path: Path, fallback: dict) -> dict:
@@ -541,17 +632,31 @@ def _artifact_entry(path: Path, fallback: dict) -> dict:
 
 
 def _generate_report(state: RunState, out: Path, work: Path) -> dict:
-    """尝试调用 build_report.py，失败则用内置兜底。"""
-    rpt = run_cli("build_report.py", str(state.case_id), str(out), str(work))
-    _ = rpt  # build_report 可能不需要同样参数；失败就用兜底
+    """生成 report.md。
+
+    本包不附带独立的 build_report.py —— 报告由本函数直接渲染。
+    修复记录（2026-12-16）：
+      * 原实现调用 `run_cli("build_report.py", ...)`，但包内并无该脚本，
+        每次都必然失败；更糟的是它随后用 `out/report.md` 是否存在来判断成败，
+        于是第二次运行时读到上一次的残留文件，误报 generator="build_report"。
+        这会让重跑结果不一致（不稳定），也会虚假声称一个未发生的阶段。
+      * 现改为：先删掉本次的旧文件，再由本函数渲染，按真实结果标注 generator。
+    """
     md_path = out / "report.md"
-    if not md_path.exists():
-        md = _fallback_report(state)
-        md_path.write_text(md, encoding="utf-8")
-        state.stage("report", "degraded", "使用内置兜底报告生成器")
-        return {"file": "report.md", "chars": len(md), "generator": "fallback"}
-    state.stage("report", "ok", "")
-    return {"file": "report.md", "chars": md_path.stat().st_size, "generator": "build_report"}
+
+    # 清掉上一次的残留，保证判定只反映本次运行
+    try:
+        if md_path.exists():
+            md_path.unlink()
+    except OSError:
+        pass
+
+    md = _fallback_report(state)
+    md_path.write_text(md, encoding="utf-8")
+
+    # 如实标注：报告由内置渲染器生成（本包确实没有单独的 build_report.py）
+    state.stage("report", "ok", "内置报告渲染器（本包不附带独立 build_report.py）")
+    return {"file": "report.md", "chars": len(md), "generator": "builtin_renderer"}
 
 
 def _export_outputs(work: Path, out: Path, state: RunState) -> None:

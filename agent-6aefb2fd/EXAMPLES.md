@@ -100,12 +100,12 @@ python scripts/run_pipeline.py \
    "outcome_columns": ["curing_days", "strength_mpa", "slump_mm", "water_kg_m3"]}
 
 === clean (clean_data.py) ===
-  {"stage": "clean", "status": "ok", "rows_before": 63, "rows_after": 61,
-   "cleaning_steps": 12}
+  {"stage": "clean", "status": "ok", "rows_before": 63, "rows_after": 60,
+   "n_operations": 6, "n_log_entries": 11}
 
 === analyze (analyze.py) ===
-  {"stage": "analyze", "status": "ok", "n_rows": 61,
-   "group_column": "mix_type", "comparisons": 4, "scipy": false}
+  {"stage": "analyze", "status": "ok", "n_rows": 60,
+   "group_column": "mix_type", "comparisons": 4, "scipy": true}
 ```
 
 **`result.json`（节选）**：
@@ -113,7 +113,7 @@ python scripts/run_pipeline.py \
 ```json
 {
   "case_id": "demo-synthetic-001",
-  "status": "partial",
+  "status": "ok",
   "main_result": {
     "imported": {"tables": ["concrete_dirty"], "primary_table": "concrete_dirty", "rows": 63},
     "schema_profile": {
@@ -123,16 +123,17 @@ python scripts/run_pipeline.py \
     },
     "cleaning": {
       "rows_before": 63,
-      "rows_after": 61,
-      "cleaning_steps": 12
+      "rows_after": 60,
+      "n_operations": 6,
+      "n_log_entries": 11
     },
     "statistics": {
       "descriptives": {...},
       "comparisons": [...],
-      "method_notes": ["3 组独立 + 非正态 → Kruskal-Wallis"]
+      "method_notes": ["3 组独立 + 非正态 → Kruskal-Wallis", "统计后端：scipy 1.18.1。"]
     },
-    "figures": {"status": "degraded", "reason": "matplotlib_unavailable"},
-    "report": {"file": "report.md", "chars": 921},
+    "figures": {"status": "ok", "backend": "matplotlib", "count": 10},
+    "report": {"file": "report.md", "chars": 4537},
     "cleaned_data": {"file": "cleaned_data.csv", "exists": true},
     "cleaning_log": {"file": "cleaning_log.json", "exists": true}
   },
@@ -142,27 +143,23 @@ python scripts/run_pipeline.py \
       {"stage": "profile", "status": "ok"},
       {"stage": "clean", "status": "ok"},
       {"stage": "analyze", "status": "ok"},
-      {"stage": "figures", "status": "degraded"},
-      {"stage": "report", "status": "degraded"}
+      {"stage": "figures", "status": "ok"},
+      {"stage": "report", "status": "ok"}
     ]
   },
   "rendering": {
-    "status": "unavailable",
-    "backend": "none",
-    "notes": "无 matplotlib：产物为图表规格 JSON + 数据表，未生成图片。"
+    "status": "ok",
+    "backend": "matplotlib",
+    "notes": "生成 10 张图"
   },
-  "uncertainty": [
-    "运行环境缺少 scipy：统计检验使用 stats_compat 纯 Python 实现替代，数值与 scipy 存在末位差异。",
-    "运行环境缺少 matplotlib：未生成图片，改以图表规格 JSON + 数据表代替，可在有绘图库的环境重绘。",
-    "output_contract 字段 'cleaning_log' 未产出，已在 main_result 中显式标注 not_produced。"
-  ],
+  "uncertainty": [],
   "output_contract": {
     "required_fields": ["case_id", "status", "cleaned_data", "statistics",
                         "figures", "report", "cleaning_log", "uncertainty"],
     "missing_fields": [],
     "coverage": 1.0
   },
-  "generated_at": "2026-12-14T20:44:27+08:00"
+  "generated_at": "2026-12-16T21:05:00+08:00"
 }
 ```
 
@@ -172,8 +169,8 @@ python scripts/run_pipeline.py \
 # 多步骤数据分析报告
 
 - case_id: `demo-synthetic-001`
-- 生成时间: 2026-12-14T20:44:27+08:00
-- 运行状态: **partial**
+- 生成时间: 2026-12-16T21:05:00+08:00
+- 运行状态: **ok**
 
 ## 数据导入
 - 主表: concrete_dirty
@@ -191,8 +188,8 @@ python scripts/run_pipeline.py \
 | water_kg_m3 | numeric | 0% |
 
 ## 清洗
-- 清洗操作数: 12
-- 行数: 63 → 61
+- 清洗操作数: 6
+- 行数: 63 → 60（1 个全空行 + 2 条完全重复）
 
 ## 统计分析
 - 3 组独立（M1/M2/M3）
@@ -200,15 +197,14 @@ python scripts/run_pipeline.py \
 - 方法：Kruskal-Wallis + Dunn 事后 + Holm 校正
 
 ## 图表
-- 状态: degraded
-- 原因: matplotlib_unavailable
+- 状态: ok（matplotlib 3.10.7）
+- 10 张真 PNG：4 箱线 + 3 直方图 + 2 分组柱状 + 1 散点（OLS 拟合线 + r）
 
 ## 剩余不确定性
-- 运行环境缺少 scipy ...
-- 运行环境缺少 matplotlib ...
+- 无（matplotlib 与 scipy 均可用，`uncertainty: []`）
 ```
 
-## 示例 2：无 matplotlib 环境（降级模式）
+## 示例 2：无 matplotlib 环境（降级模式，兼容场景）
 
 运行环境没有 matplotlib 时，流水线**不崩溃**，图表阶段自动降级：
 

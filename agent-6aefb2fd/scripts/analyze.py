@@ -29,12 +29,18 @@ import stats_compat as sc
 
 # 可选后端
 try:  # pragma: no cover — 有 scipy 时会走这里
+    import scipy as _scipy_mod  # type: ignore
     from scipy import stats as _st  # type: ignore
 
     HAS_SCIPY = True
 except ImportError:  # pragma: no cover
     _st = None
+    _scipy_mod = None
     HAS_SCIPY = False
+
+# 版本号要从 scipy 包本身读：scipy.stats 子模块没有 __version__，
+# 之前读 _st.__version__ 恒为 None，日志里会留下 "统计后端：scipy 。" 的空版本。
+SCIPY_VERSION = getattr(_scipy_mod, "__version__", None) if HAS_SCIPY else None
 
 
 def _num(value, ndigits: int = 6):
@@ -385,12 +391,21 @@ def correlation_matrix(df, numeric_cols: list[str], max_cols: int = 12) -> dict:
             if HAS_SCIPY:
                 try:
                     pr_s = _st.pearsonr(xs, ys)
-                    pr = {"r": float(pr_s[0]), "p_value": float(pr_s[1]), "n": len(xs), "df": len(xs) - 2}
+                    # 用返回的 r 覆盖，但保留回退实现算出的其他字段（尤其 r_squared），
+                    # 否则换后端就会让 r_squared 变 null，报告字段随环境漂移。
+                    pr = dict(pr or {})
+                    pr.update({"r": float(pr_s[0]), "p_value": float(pr_s[1]),
+                               "n": len(xs), "df": len(xs) - 2,
+                               "r_squared": float(pr_s[0]) ** 2,
+                               "backend": "scipy"})
                 except Exception:  # noqa: BLE001
                     pass
                 try:
                     sp_s = _st.spearmanr(xs, ys)
-                    sp = {"rho": float(sp_s.statistic), "p_value": float(sp_s.pvalue), "n": len(xs)}
+                    sp = dict(sp or {})
+                    sp.update({"rho": float(sp_s.statistic),
+                               "p_value": float(sp_s.pvalue), "n": len(xs),
+                               "backend": "scipy"})
                 except Exception:  # noqa: BLE001
                     pass
             key = "%s|%s" % (c1, c2)
@@ -453,7 +468,7 @@ def analyze(df, roles: dict, policy_hint: dict | None = None) -> dict:
         "confidence_intervals": [],
         "decisions": [],
         "warnings": [],
-        "backend": {"scipy": HAS_SCIPY, "version": getattr(_st, "__version__", None) if HAS_SCIPY else None},
+        "backend": {"scipy": HAS_SCIPY, "version": SCIPY_VERSION},
     }
     if group_col:
         result["group_summary"] = group_summary(df, group_col, outcome_cols)
@@ -545,7 +560,7 @@ def build_method_notes(result: dict, roles: dict) -> list[str]:
         notes.append("统计后端：pure-python（scipy 不可用）。分布函数与 Shapiro 近似实现见 stats_compat.py，"
                      "不改变检验选择逻辑。")
     else:
-        notes.append("统计后端：scipy %s。" % getattr(_st, "__version__", ""))
+        notes.append("统计后端：scipy %s。" % (SCIPY_VERSION or "（版本未知）"))
     if result.get("group_column"):
         notes.append("分组变量 %r 由画像/契约推断，依据见 02_profile.json 的 roles.group_reason。"
                      % result["group_column"])
