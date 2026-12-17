@@ -280,3 +280,17 @@ python scripts/selfcheck.py --adversarial    # 额外跑反证（需要 out/deck
 二进制产物（`deck.pptx`、`deck.pdf`、`render/*.png`）是**运行时生成在
 `/app/output/` 的产物**，不得放进提交包——提交包只放生成它们的代码与文档。
 `selfcheck.py` 的第 11 项会核验这条声明存在，第 5 项会核验包里确实没有二进制。
+
+## 11. 参考资料
+
+`references/` 下按主题拆分了可复核的规则与实现说明：
+
+| 文件 | 内容 |
+|---|---|
+| `references/pipeline-stages.md` | 端到端阶段、脚本分工与产物清单 |
+| `references/layout-and-theme.md` | 母版/版式/主题继承的判定方式（P1–P7 硬证据） |
+| `references/typography-and-fit.md` | 字号阶梯推断、硬下限与溢出处理（不压字号） |
+| `references/figures-and-tables.md` | 图表等比缩放、不裁切、图注与编号 |
+| `references/output-contract.md` | `result.json` 与六份报告的各字段含义及交叉核对关系 |
+| `references/verification-and-troubleshooting.md` | 一键运行、自检、阶段排错与提交清单 |
+| `references/benchmark-selftest.md` | 固定样例上的自测基线（真实数字，可复现） |

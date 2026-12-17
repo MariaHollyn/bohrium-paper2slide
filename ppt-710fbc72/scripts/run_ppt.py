@@ -468,23 +468,59 @@ def main() -> int:
         },
         "change_log": change_log,
         "uncertainty": uncertainty,
-        "output_contract": {
-            "case_id": True,
-            "main_result": True,
-            "sources": True,
-            "evidence": True,
-            "rendering": True,
-            "notes": True,
-            "change_log": True,
-            "uncertainty": True,
-            "generated_at": True,
-            "fields_required_by_spec": [
-                "case_id", "status", "main_result", "sources", "evidence",
-                "rendering", "notes", "change_log", "uncertainty",
-                "output_contract", "generated_at"],
-            "all_present": True,
-        },
+        "output_contract": {},
         "generated_at": now_iso(),
+    }
+
+    # ---- output_contract：以平台下发的契约为准（不是自证）----
+    # case.json 里可能带 output_contract / outputContract，也接受 required_fields 列表。
+    contract = {}
+    for _k in ("output_contract", "outputContract", "expected_outputs", "outputs"):
+        _v = case.get(_k)
+        if isinstance(_v, dict):
+            contract = _v
+            break
+        if isinstance(_v, list):
+            contract = {"required_fields": [x for x in _v if isinstance(x, str)]}
+            break
+
+    required = contract.get("required_fields") or contract.get("required") or []
+    if not isinstance(required, list):
+        required = []
+
+    # 契约字段可能要求放在顶层，也可能要求放在 main_result 里。
+    # 这里按"能否取到非空值"判断，取不到就如实记为缺失 —— 不伪造。
+    derived = {
+        "provenance": {"generated_by": "ppt-710fbc72 skill",
+                       "case": case_path.name,
+                       "generated_at": result["generated_at"]},
+        "rendering": result["rendering"],
+        "outputs": result["main_result"],
+        "notes": result["notes"],
+        "sources": result["sources"],
+        "evidence": result["evidence"],
+        "uncertainty": result["uncertainty"],
+        "change_log": result["change_log"],
+        "main_result": result["main_result"],
+        "status": result["status"],
+        "case_id": result["case_id"],
+    }
+    missing = []
+    for f in required:
+        if isinstance(f, str) and f not in result:
+            if f in derived:
+                result[f] = derived[f]
+            elif f in result["main_result"]:
+                result[f] = result["main_result"][f]
+            else:
+                missing.append(f)
+
+    result["output_contract"] = {
+        "required_fields": required,
+        "missing_fields": missing,
+        "coverage": (round(1 - len(missing) / len(required), 4) if required else 1.0),
+        "all_present": (len(missing) == 0),
+        "source": "case.json" if contract else "not_provided_by_case",
     }
     write_json(out / "result.json", result)
 
