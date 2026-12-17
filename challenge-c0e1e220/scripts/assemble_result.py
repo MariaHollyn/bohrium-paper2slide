@@ -194,6 +194,11 @@ def fill_output_contract(result, meta):
         else:
             filled[field] = None
             missing.append(field)
+    # 平台按 result 顶层键核对契约字段：必须把值提升到顶层，
+    # 只放在 output_contract.fields 里会被判为"字段缺失"。
+    for field, value in filled.items():
+        if value is not None and field not in result:
+            result[field] = value
     if not fields:
         return {"declared": False,
                 "note": "案例未声明 output_contract；已输出标准字段并额外保留主结果。",
