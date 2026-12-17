@@ -586,20 +586,23 @@ def assemble(st: State, out: Path) -> dict:
     for f in required:
         if f in payload and payload[f]:
             continue
-        if f in (payload.get("main_result") or {}):
-            continue
         fn = mapping.get(f)
         if fn:
             try:
                 v = fn()
                 if v:
-                    payload["main_result"][f] = v
+                    # 契约字段落在 result 顶层：平台按顶层键核对，
+                    # 埋在 main_result 里会被判为缺失。
+                    payload[f] = v
                     continue
             except Exception:  # noqa: BLE001
                 pass
+        mr = payload.get("main_result") or {}
+        if f in mr and mr[f] not in (None, "", [], {}):
+            payload[f] = mr[f]
+            continue
         missing.append(f)
-        payload["main_result"][f] = {"status": "not_produced",
-                                     "note": f"output_contract 字段 '{f}' 未产出"}
+        payload[f] = None
     payload["output_contract"] = dict(contract)
     payload["output_contract"]["required_fields"] = required
     payload["output_contract"]["missing_fields"] = missing

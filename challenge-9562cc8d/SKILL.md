@@ -212,3 +212,17 @@ description: Choose defensible chart types for scientific data and produce them 
 - 中文字体依赖系统字体；缺失时中文标签可能显示为方框（会记录说明）
 - 不支持自定义图型（需在图型决策后手动扩展 `make_charts.py`）
 - 误差棒计算（SD/SEM/CI）由调用方给出，本 Skill 只检查定义是否明确
+
+## 参考资料
+
+`references/` 下按主题拆分了可复核的规则与实现说明：
+
+| 文件 | 内容 |
+|---|---|
+| `references/chart-selection-rules.md` | 变量类型 × 分析意图 → 图型 的规则矩阵（对应 `choose_chart.py`） |
+| `references/axis-and-encoding.md` | 八类轴完整性检查与视觉编码原则（对应 `check_axes.py`） |
+| `references/annotation-and-caption.md` | 轴标目、单位、图例、误差线、样本量与溯源字段 |
+| `references/output-contract.md` | `result.json` 的实际结构与各行含义 |
+| `references/export-and-readability.md` | 双格式导出、尺寸、配色与降级路径 |
+| `references/verification-and-troubleshooting.md` | 一键运行、两套自检、常见失败与处置、提交清单 |
+| `references/benchmark-selftest.md` | 固定样例上的自测基线（真实数字，可复现） |

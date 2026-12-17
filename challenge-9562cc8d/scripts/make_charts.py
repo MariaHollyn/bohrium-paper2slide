@@ -226,7 +226,12 @@ def make_chart(frame, chart: str, spec: dict, out_dir: Path, fig_id: str = "fig1
                 labels = [str(g) for g in groups]
                 fig_spec["n_per_group"] = {str(g): int(len(d)) for g, d in zip(groups, data)}
                 if chart == "box":
-                    ax.boxplot(data, ticklabels=labels, showmeans=False)
+                    # 注意：Axes.boxplot 没有 ticklabels 参数（旧版叫 labels，3.9+ 改名
+                    # tick_labels）。这里与 violin 分支保持一致，画完图再用 set_xticklabels
+                    # 标注，跨 matplotlib 版本都能跑。
+                    ax.boxplot(data, showmeans=False)
+                    ax.set_xticks(range(1, len(labels) + 1))
+                    ax.set_xticklabels(labels)
                 else:
                     parts = ax.violinplot(data, showmeans=False, showmedians=True)
                     ax.set_xticks(range(1, len(labels) + 1))
